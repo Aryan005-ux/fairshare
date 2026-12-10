@@ -5,7 +5,7 @@
   "description": "FairShare web client — React + Vite",
   "type": "module",
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.22"
   },
   "scripts": {
     "dev": "vite",
