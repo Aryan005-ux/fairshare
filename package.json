@@ -1,0 +1,16 @@
+{
+  "name": "fairshare",
+  "private": true,
+  "description": "FairShare — group expense ledger with debt simplification (MERN)",
+  "scripts": {
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "test": "npm --prefix server test && npm --prefix client test",
+    "lint": "npm --prefix server run lint && npm --prefix client run lint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "prettier": "^3.10.2"
+  }
+}
