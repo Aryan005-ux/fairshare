@@ -48,6 +48,18 @@ describe('error handling', () => {
     expect(res.body.error.code).toBe('BAD_REQUEST');
   });
 
+  it('returns 503 quickly when the database is unavailable', async () => {
+    // No connection is open in this block, so any query fails immediately.
+    const started = Date.now();
+    const res = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'someone@example.com', password: 'any-password' });
+
+    expect(res.status).toBe(503);
+    expect(res.body.error.code).toBe('SERVICE_UNAVAILABLE');
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
   it('sets security headers via helmet', async () => {
     const res = await request(app).get('/api/health');
 

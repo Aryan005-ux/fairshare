@@ -11,6 +11,7 @@ let mongoServer;
 
 export async function startTestDB() {
   mongoServer = await MongoMemoryServer.create();
+  // connectDB also builds indexes, so unique constraints are active before the first test.
   await connectDB(mongoServer.getUri());
 }
 
@@ -22,4 +23,11 @@ export async function clearTestDB() {
 export async function stopTestDB() {
   await disconnectDB();
   await mongoServer?.stop();
+}
+
+/** Standard lifecycle for an integration test file. */
+export function useTestDB({ beforeAll, afterEach, afterAll }) {
+  beforeAll(startTestDB);
+  afterEach(clearTestDB);
+  afterAll(stopTestDB);
 }

@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import { isDBConnected } from '../config/db.js';
 import { sendSuccess } from '../utils/apiResponse.js';
+import authRoutes from './authRoutes.js';
+import groupRoutes from './groupRoutes.js';
+import dashboardRoutes from './dashboardRoutes.js';
 
 const router = Router();
 
@@ -13,6 +16,8 @@ router.get('/health', (_req, res) => {
   });
 });
 
-// Feature routers (auth, groups, expenses, ...) are mounted here in Phase 4.
+router.use('/auth', authRoutes);
+router.use('/groups', groupRoutes);
+router.use('/dashboard', dashboardRoutes);
 
 export default router;

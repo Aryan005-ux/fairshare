@@ -36,7 +36,29 @@ function normalizeError(err) {
     return ApiError.conflict(`${fields.join(', ') || 'Value'} already exists`, { fields });
   }
 
+  if (isDatabaseUnavailable(err)) {
+    return new ApiError(
+      503,
+      'SERVICE_UNAVAILABLE',
+      'The database is temporarily unavailable. Please try again shortly.',
+    );
+  }
+
   return null;
+}
+
+const DB_CONNECTION_ERRORS = new Set([
+  'MongoNetworkError',
+  'MongoServerSelectionError',
+  'MongooseServerSelectionError',
+  'MongoNotConnectedError',
+  'MongoTopologyClosedError',
+]);
+
+function isDatabaseUnavailable(err) {
+  if (DB_CONNECTION_ERRORS.has(err.name)) return true;
+  // Thrown by Mongoose when a query runs with no open connection (bufferCommands is off).
+  return err.name === 'MongooseError' && /initial connection|not connected/i.test(err.message);
 }
 
 // Express recognises error-handling middleware by its four parameters,
