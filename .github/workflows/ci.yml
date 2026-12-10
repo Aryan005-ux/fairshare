@@ -1,0 +1,76 @@
+# Runs on every push to main and every pull request: formatting, lint, both test suites
+# (with coverage) on the oldest and newest supported Node versions, and the production build.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes an in-progress run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Format and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - run: npm ci
+      - run: npm ci --prefix server
+      - run: npm ci --prefix client
+      - run: npm run format:check
+      - run: npm run lint
+
+  server:
+    name: Server tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22.x, 26.x] # the minimum in package.json "engines", and current LTS
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --prefix server
+      # Integration tests run a real MongoDB in memory. Its binary (~100 MB) is downloaded on
+      # first use into node_modules/.cache, so restore it after `npm ci` has recreated node_modules.
+      - uses: actions/cache@v6
+        with:
+          path: server/node_modules/.cache/mongodb-memory-server
+          key: mongodb-binary-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}
+      - run: npm --prefix server run test:coverage
+        # No secrets needed: vitest.config.js supplies throwaway test values and the database
+        # is in memory, so CI never touches Atlas.
+
+  client:
+    name: Client tests and build (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22.x, 26.x]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci --prefix client
+      - run: npm --prefix client run test:coverage
+      - run: npm --prefix client run build

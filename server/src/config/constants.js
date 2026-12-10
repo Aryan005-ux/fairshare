@@ -1,5 +1,3 @@
-import { env } from './env.js';
-
 /** Business rules and limits, kept in one place so validators, models and services agree. */
 
 // Money is stored as integer paise (₹1 = 100 paise) to avoid floating-point errors.
@@ -30,9 +28,6 @@ export const GROUP_ROLES = Object.freeze({ OWNER: 'owner', MEMBER: 'member' });
 // bcrypt only uses the first 72 bytes of a password, so longer input would be silently truncated.
 export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 72;
-
-// Cost factor 10 is the commonly recommended minimum; tests use 4 to stay fast.
-export const BCRYPT_ROUNDS = env.isTest ? 4 : 10;
 
 export const AUTH_COOKIE_NAME = 'fairshare_token';
 

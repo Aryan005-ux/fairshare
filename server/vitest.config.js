@@ -13,5 +13,11 @@ export default defineConfig({
     },
     // The first run downloads a MongoDB binary, which can take a while.
     hookTimeout: 120_000,
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.js'],
+      exclude: ['src/server.js'], // process startup and signal handling; exercised by the smoke test
+      reporter: ['text', 'html'],
+    },
   },
 });

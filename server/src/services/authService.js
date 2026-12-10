@@ -1,9 +1,13 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
-import { BCRYPT_ROUNDS } from '../config/constants.js';
 import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
+
+// Cost factor 10 is the commonly recommended minimum; tests use 4 to stay fast.
+// (Kept here rather than in config/constants.js so that file stays free of environment
+// config and pure modules like the split calculator can be imported anywhere.)
+const BCRYPT_ROUNDS = env.isTest ? 4 : 10;
 
 // Compared against when the email doesn't exist, so "unknown email" and "wrong password"
 // take the same time and an attacker can't use response time to discover registered emails.
