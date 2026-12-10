@@ -1,3 +1,4 @@
+import { utcToday } from '../utils/dates.js';
 import { Expense } from '../models/Expense.js';
 import { ApiError } from '../utils/ApiError.js';
 import { calculateSplits } from './splitCalculator.js';
@@ -23,7 +24,7 @@ function buildExpenseFields(group, input) {
     splitType,
     splits: calculateSplits(amountPaise, splitType, participants),
     category,
-    date: date ?? new Date(),
+    date: date ?? utcToday(),
   };
 }
 

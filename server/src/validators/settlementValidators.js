@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { amountPaise, objectId } from './common.js';
+import { amountPaise, calendarDate, objectId } from './common.js';
 
 export const settlementBodySchema = z
   .object({
@@ -7,7 +7,7 @@ export const settlementBodySchema = z
     to: objectId,
     amountPaise,
     note: z.string().trim().max(120, 'Note must be at most 120 characters').default(''),
-    date: z.coerce.date({ error: 'Enter a valid date' }).optional(),
+    date: calendarDate.optional(),
   })
   .refine((body) => body.from !== body.to, {
     error: 'Payer and receiver must be different people',

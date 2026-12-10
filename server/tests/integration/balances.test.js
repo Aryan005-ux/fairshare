@@ -155,6 +155,19 @@ describe('settlements', () => {
     expect(netByName(balances)[B.user.name]).toBe(0);
   });
 
+  it('stores payment dates as calendar days, defaulting to today in UTC', async () => {
+    const dated = await B.agent
+      .post(url('/settlements'))
+      .send({ from: B.user._id, to: A.user._id, amountPaise: 100, date: '2026-12-11' });
+    const undated = await B.agent
+      .post(url('/settlements'))
+      .send({ from: B.user._id, to: A.user._id, amountPaise: 100 });
+
+    expect(dated.body.data.settlement.date).toBe('2026-12-11T00:00:00.000Z');
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    expect(undated.body.data.settlement.date).toBe(`${todayUtc}T00:00:00.000Z`);
+  });
+
   it('forbids recording a payment between two other people', async () => {
     const res = await D.agent
       .post(url('/settlements'))

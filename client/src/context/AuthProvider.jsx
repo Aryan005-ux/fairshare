@@ -21,7 +21,13 @@ async function fetchCurrentUser() {
  */
 export function AuthProvider({ children }) {
   const queryClient = useQueryClient();
-  const { data: user, isPending } = useQuery({
+  const {
+    data: user,
+    isPending,
+    error,
+    refetch,
+    isFetching,
+  } = useQuery({
     queryKey: queryKeys.me,
     queryFn: fetchCurrentUser,
     staleTime: Infinity,
@@ -32,6 +38,12 @@ export function AuthProvider({ children }) {
     return {
       user: user ?? null,
       isLoading: isPending,
+      // Set when we couldn't find out who is logged in (server down, network error).
+      // That is different from "not logged in", so the route guards show a retry screen
+      // instead of sending a logged-in user to the login page.
+      authError: user === undefined ? error : null,
+      retryAuth: () => refetch(),
+      isRetryingAuth: isFetching,
       setUser,
       async login(credentials) {
         const result = await authApi.login(credentials);
@@ -58,7 +70,7 @@ export function AuthProvider({ children }) {
         }
       },
     };
-  }, [user, isPending, queryClient]);
+  }, [user, isPending, error, refetch, isFetching, queryClient]);
 
   return <AuthContext value={value}>{children}</AuthContext>;
 }

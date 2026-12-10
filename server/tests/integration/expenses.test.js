@@ -30,6 +30,19 @@ const equalExpense = (overrides = {}) => ({
 });
 
 describe('POST /groups/:groupId/expenses', () => {
+  // Expenses happen on a day, not at an instant: a time zone must never shift them to another day.
+  it('stores the date as a calendar day (midnight UTC)', async () => {
+    const res = await owner.agent.post(expensesUrl).send(equalExpense({ date: '2026-12-11' }));
+    expect(res.status).toBe(201);
+    expect(res.body.data.expense.date).toBe('2026-12-11T00:00:00.000Z');
+  });
+
+  it("defaults a missing date to today's calendar day in UTC, not the current instant", async () => {
+    const res = await owner.agent.post(expensesUrl).send(equalExpense());
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    expect(res.body.data.expense.date).toBe(`${todayUtc}T00:00:00.000Z`);
+  });
+
   it('creates an equal split and returns resolved paise per person', async () => {
     const res = await alice.agent.post(expensesUrl).send(equalExpense({ amountPaise: 10_000 }));
 
@@ -103,6 +116,8 @@ describe('POST /groups/:groupId/expenses', () => {
     ['no participants', { participants: [] }, 'body.participants'],
     ['an unknown category', { category: 'crypto' }, 'body.category'],
     ['an invalid date', { date: 'not-a-date' }, 'body.date'],
+    ['a timestamp instead of a calendar date', { date: '2026-12-11T10:00:00Z' }, 'body.date'],
+    ['an impossible calendar date', { date: '2026-02-30' }, 'body.date'],
   ])('returns 400 for %s', async (_label, override, path) => {
     const res = await owner.agent.post(expensesUrl).send(equalExpense(override));
     expect(res.status).toBe(400);

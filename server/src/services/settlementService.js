@@ -1,3 +1,4 @@
+import { utcToday } from '../utils/dates.js';
 import { Settlement } from '../models/Settlement.js';
 import { ApiError } from '../utils/ApiError.js';
 import {
@@ -40,7 +41,7 @@ export async function createSettlement(group, actorId, { from, to, amountPaise, 
     to,
     amountPaise,
     note,
-    date: date ?? new Date(),
+    date: date ?? utcToday(),
     createdBy: actorId,
   });
   await touchGroup(group._id);

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { EXPENSE_CATEGORIES, MAX_AMOUNT_PAISE, SPLIT_TYPES } from '../config/constants.js';
+import { utcToday } from '../utils/dates.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -50,7 +51,7 @@ const expenseSchema = new mongoose.Schema(
       ],
     },
     category: { type: String, enum: EXPENSE_CATEGORIES, default: 'other' },
-    date: { type: Date, required: true, default: Date.now },
+    date: { type: Date, required: true, default: () => utcToday() }, // calendar day, midnight UTC
     createdBy: { type: ObjectId, ref: 'User', required: true },
   },
   { timestamps: true, versionKey: false },

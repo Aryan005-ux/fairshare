@@ -7,12 +7,21 @@ import { createQueryClient } from '../lib/queryClient.js';
 import { AuthProvider } from '../context/AuthProvider.jsx';
 import { routes } from '../routes.jsx';
 
+/** The app's real query client, but retrying temporary failures immediately to keep tests fast. */
+function createTestQueryClient() {
+  const queryClient = createQueryClient();
+  queryClient.setDefaultOptions({
+    queries: { ...queryClient.getDefaultOptions().queries, retryDelay: 0 },
+  });
+  return queryClient;
+}
+
 /**
  * Renders the real app (providers + route table) in memory at `path`.
  * Tests mock ../api/endpoints.js, so nothing here talks to a server.
  */
 export function renderApp(path) {
-  const queryClient = createQueryClient();
+  const queryClient = createTestQueryClient();
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
     <QueryClientProvider client={queryClient}>
@@ -27,7 +36,7 @@ export function renderApp(path) {
 
 /** Renders a single component with the providers it needs (query client and toasts). */
 export function renderWithProviders(ui) {
-  const queryClient = createQueryClient();
+  const queryClient = createTestQueryClient();
   render(
     <QueryClientProvider client={queryClient}>
       {ui}

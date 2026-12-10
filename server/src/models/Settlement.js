@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { MAX_AMOUNT_PAISE } from '../config/constants.js';
+import { utcToday } from '../utils/dates.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -27,7 +28,7 @@ const settlementSchema = new mongoose.Schema(
       validate: { validator: Number.isInteger, message: 'amountPaise must be a whole number' },
     },
     note: { type: String, trim: true, maxlength: 120, default: '' },
-    date: { type: Date, required: true, default: Date.now },
+    date: { type: Date, required: true, default: () => utcToday() }, // calendar day, midnight UTC
     createdBy: { type: ObjectId, ref: 'User', required: true },
   },
   { timestamps: true, versionKey: false },

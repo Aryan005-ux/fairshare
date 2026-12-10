@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { authApi, dashboardApi, groupsApi } from '../../api/endpoints.js';
+import { ApiRequestError } from '../../api/client.js';
 import { renderApp } from '../../test/renderApp.jsx';
 import { testUser, unauthorized } from '../../test/apiMocks.js';
 
@@ -77,6 +78,29 @@ describe('route guards', () => {
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/login');
     expect(queryClient.getQueryData(['groups'])).toBeUndefined(); // no data left for the next user
+  });
+
+  it('says the server is unreachable, instead of pretending the user is logged out', async () => {
+    const unavailable = new ApiRequestError({
+      status: 502,
+      code: 'SERVER_UNAVAILABLE',
+      message: "FairShare's server isn't responding right now. Please try again in a moment.",
+    });
+    authApi.getMe.mockRejectedValue(unavailable);
+    const user = userEvent.setup();
+    const { router } = renderApp('/');
+
+    expect(
+      await screen.findByRole('heading', { name: "Can't reach FairShare" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/server isn't responding/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Welcome back' })).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/');
+
+    // The server comes back: Try again picks up the existing session.
+    authApi.getMe.mockResolvedValue({ user: testUser });
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Hi, Asha' })).toBeInTheDocument();
   });
 
   it('shows a not-found page for unknown URLs', async () => {
