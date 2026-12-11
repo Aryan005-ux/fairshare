@@ -18,6 +18,7 @@ const SPLIT_DESCRIPTIONS = {
   exact: 'by exact amounts',
   percentage: 'by percentage',
   shares: 'by shares',
+  itemized: 'item by item',
 };
 
 /** "you lent ₹600" / "you borrowed ₹300" from the current user's point of view. */

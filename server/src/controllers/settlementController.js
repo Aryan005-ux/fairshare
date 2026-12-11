@@ -18,6 +18,16 @@ export async function createSettlement(req, res) {
   sendSuccess(res, { settlement }, { status: 201 });
 }
 
+export async function respondToSettlement(req, res) {
+  const settlement = await settlementService.respondToSettlement(
+    req.group,
+    req.user.id,
+    req.validated.params.settlementId,
+    req.validated.body.status,
+  );
+  sendSuccess(res, { settlement });
+}
+
 export async function deleteSettlement(req, res) {
   const actor = { id: req.user.id, role: req.membership.role };
   await settlementService.deleteSettlement(req.group, actor, req.validated.params.settlementId);

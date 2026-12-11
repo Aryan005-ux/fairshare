@@ -2,9 +2,13 @@ import mongoose from 'mongoose';
 import { Expense } from '../models/Expense.js';
 import { Settlement } from '../models/Settlement.js';
 import { User } from '../models/User.js';
-import { PUBLIC_USER_FIELDS } from '../config/constants.js';
-import { computeNetBalances, countPairwiseDebts } from './ledger.js';
-import { simplifyDebts } from './debtSimplifier.js';
+import {
+  PUBLIC_USER_FIELDS,
+  SETTLEMENT_STATUS,
+  UNCONFIRMED_STATUSES,
+} from '../config/constants.js';
+import { computeNetBalances, pairwiseDebts } from './ledger.js';
+import { planSettlement } from './debtSimplifier.js';
 
 /**
  * Balances are never stored. They are derived from expenses and settlements every time,
@@ -33,7 +37,8 @@ async function aggregateLedger(groupIds) {
       },
     ]),
     Settlement.aggregate([
-      { $match: match },
+      // Pending and rejected payments don't move money until the receiver confirms them.
+      { $match: { ...match, status: { $nin: UNCONFIRMED_STATUSES } } },
       {
         $group: {
           _id: { group: '$group', from: '$from', to: '$to' },
@@ -77,16 +82,28 @@ export async function getUserNetBalance(group, userId) {
  * list of payments, and how many payments simplification saved.
  */
 export async function getGroupBalanceSummary(group) {
-  const { expenseDebts, settlements } = await aggregateLedger([group._id]);
+  const [{ expenseDebts, settlements }, pending] = await Promise.all([
+    aggregateLedger([group._id]),
+    Settlement.find({ group: group._id, status: SETTLEMENT_STATUS.PENDING })
+      .sort({ createdAt: -1 })
+      .select('from to amountPaise note date createdAt')
+      .lean(),
+  ]);
   const memberIds = memberIdsOf(group);
 
   // Former members can only have left with a zero balance, so they are hidden here.
   const balances = computeNetBalances(expenseDebts, settlements, memberIds).filter(
     (b) => b.netPaise !== 0 || memberIds.includes(b.user),
   );
-  const payments = simplifyDebts(balances);
+  const { payments, provablyMinimal } = planSettlement(balances);
+  const debts = pairwiseDebts(expenseDebts, settlements);
 
-  const users = await User.find({ _id: { $in: balances.map((b) => b.user) } })
+  const userIds = [
+    ...balances.map((b) => b.user),
+    ...pending.flatMap((p) => [p.from, p.to]),
+    ...debts.flatMap((d) => [d.from, d.to]),
+  ];
+  const users = await User.find({ _id: { $in: userIds } })
     .select(PUBLIC_USER_FIELDS)
     .lean();
   const userById = new Map(users.map((u) => [String(u._id), u]));
@@ -100,9 +117,26 @@ export async function getGroupBalanceSummary(group) {
       to: userById.get(p.to),
       amountPaise: p.amountPaise,
     })),
+    // Who owes whom before simplification: the "before" picture of the Settle map.
+    pairwiseDebts: debts.map((d) => ({
+      from: userById.get(d.from),
+      to: userById.get(d.to),
+      amountPaise: d.amountPaise,
+    })),
+    // Recorded by the payer, waiting for the receiver: shown so nobody pays twice.
+    pendingPayments: pending.map((p) => ({
+      _id: p._id,
+      from: userById.get(String(p.from)),
+      to: userById.get(String(p.to)),
+      amountPaise: p.amountPaise,
+      note: p.note,
+      date: p.date,
+    })),
     stats: {
-      paymentsWithoutSimplification: countPairwiseDebts(expenseDebts, settlements),
+      paymentsWithoutSimplification: debts.length,
       paymentsWithSimplification: payments.length,
+      // True when the exact search ran, so no plan with fewer payments exists.
+      provablyMinimal,
     },
   };
 }

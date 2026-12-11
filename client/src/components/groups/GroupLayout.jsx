@@ -1,19 +1,42 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useParams } from 'react-router';
-import { ArrowLeft, Plus } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, Plus, Receipt, Scale, Users } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth.js';
-import { useGroup } from '../../hooks/useGroups.js';
+import { useBalances, useGroup } from '../../hooks/useGroups.js';
+import { formatINR } from '../../lib/money.js';
 import { Button } from '../ui/Button.jsx';
 import { Avatar } from '../ui/display.jsx';
 import { ErrorState, PageSpinner } from '../ui/feedback.jsx';
 import { ExpenseFormModal } from '../expenses/ExpenseFormModal.jsx';
 
 const TABS = [
-  { to: '', label: 'Expenses', end: true },
-  { to: 'balances', label: 'Balances' },
-  { to: 'settlements', label: 'Payments' },
-  { to: 'members', label: 'Members' },
+  { to: '', label: 'Expenses', end: true, icon: Receipt },
+  { to: 'balances', label: 'Balances', icon: Scale },
+  { to: 'settlements', label: 'Payments', icon: ArrowRightLeft },
+  { to: 'members', label: 'Members', icon: Users },
 ];
+
+/** "You're owed ₹2,000.00" in the group header, from the (cached) balances query. */
+function MyPosition({ groupId, userId }) {
+  const { data } = useBalances(groupId);
+  const mine = data?.balances.find((b) => b.user._id === userId)?.netPaise;
+  if (mine === undefined) return null;
+  const [label, tone] =
+    mine > 0
+      ? ['You’re owed', 'text-emerald-200']
+      : mine < 0
+        ? ['You owe', 'text-rose-200']
+        : ['You’re settled up', 'text-white'];
+  return (
+    <div className="rounded-2xl bg-white/10 px-4 py-3 ring-1 ring-white/15 backdrop-blur">
+      <p className="text-xs font-medium text-brand-100/80">Your position</p>
+      <p className={`text-lg font-semibold tabular-nums ${tone}`}>
+        {label}
+        {mine !== 0 && ` ${formatINR(Math.abs(mine))}`}
+      </p>
+    </div>
+  );
+}
 
 /**
  * Loads the group once and shares it with the tab pages through the outlet context.
@@ -53,37 +76,50 @@ export function GroupLayout() {
   return (
     <div>
       <BackLink />
-      <header className="mt-3 flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="truncate text-2xl font-semibold text-slate-900">{group.name}</h1>
-          {group.description && (
-            <p className="mt-0.5 text-sm text-slate-500">{group.description}</p>
-          )}
-          <div className="mt-3 flex -space-x-1" aria-label={`${group.members.length} members`}>
-            {context.members.slice(0, 6).map((member) => (
-              <span
-                key={member._id}
-                className="rounded-full ring-2 ring-slate-50"
-                title={member.name}
-              >
-                <Avatar name={member.name} size="sm" />
-              </span>
-            ))}
-            {group.members.length > 6 && (
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-200 text-xs font-medium text-slate-600 ring-2 ring-slate-50">
-                +{group.members.length - 6}
-              </span>
+      <header className="hero-panel mt-3 p-6 sm:p-7">
+        <div className="relative flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="truncate text-2xl font-bold sm:text-3xl">{group.name}</h1>
+            {group.description && (
+              <p className="mt-1 text-sm text-brand-100/80">{group.description}</p>
             )}
           </div>
+          <Button
+            onClick={() => openExpenseForm()}
+            className="!bg-none bg-white !text-brand-800 shadow-lg shadow-black/10 hover:bg-brand-50"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add expense
+          </Button>
         </div>
-        <Button onClick={() => openExpenseForm()}>
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Add expense
-        </Button>
+        <div className="relative mt-6 flex flex-wrap items-end justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="flex -space-x-1.5" aria-label={`${group.members.length} members`}>
+              {context.members.slice(0, 6).map((member) => (
+                <span
+                  key={member._id}
+                  className="rounded-full ring-2 ring-brand-900"
+                  title={member.name}
+                >
+                  <Avatar name={member.name} size="sm" />
+                </span>
+              ))}
+              {group.members.length > 6 && (
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/20 text-xs font-medium text-white ring-2 ring-brand-900">
+                  +{group.members.length - 6}
+                </span>
+              )}
+            </div>
+            <span className="text-sm text-brand-100/80">
+              {group.members.length} {group.members.length === 1 ? 'member' : 'members'}
+            </span>
+          </div>
+          <MyPosition groupId={group._id} userId={user._id} />
+        </div>
       </header>
 
       <nav
-        className="mt-6 flex gap-1 overflow-x-auto border-b border-slate-200 [scrollbar-width:none]"
+        className="mt-5 flex gap-1 overflow-x-auto rounded-2xl bg-white/80 p-1 shadow-card ring-1 ring-slate-200/80 backdrop-blur [scrollbar-width:none]"
         aria-label="Group sections"
       >
         {TABS.map((tab) => (
@@ -92,13 +128,14 @@ export function GroupLayout() {
             to={tab.to}
             end={tab.end}
             className={({ isActive }) =>
-              `-mb-px whitespace-nowrap border-b-2 px-2.5 py-2.5 text-sm font-medium transition-colors sm:px-3 ${
+              `flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-1.5 py-2 text-xs font-semibold transition-all min-[400px]:px-2 min-[400px]:text-[13px] sm:px-3 sm:text-sm ${
                 isActive
-                  ? 'border-brand-600 text-brand-700'
-                  : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700'
+                  ? 'bg-brand-600 text-white shadow-sm shadow-brand-700/30'
+                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
               }`
             }
           >
+            <tab.icon className="hidden h-4 w-4 sm:block" aria-hidden="true" />
             {tab.label}
           </NavLink>
         ))}

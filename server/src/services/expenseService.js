@@ -15,14 +15,25 @@ const populateExpense = (query) =>
 /** Validates membership, resolves the split into paise, and returns the fields to store. */
 function buildExpenseFields(group, input) {
   const { description, amountPaise, paidBy, splitType, participants, category, date } = input;
-  assertAreMembers(group, [paidBy, ...participants.map((p) => p.user)]);
+  const itemized = splitType === 'itemized';
+  const bill = itemized
+    ? { items: input.items, taxPaise: input.taxPaise ?? 0, servicePaise: input.servicePaise ?? 0 }
+    : undefined;
+  const involved = itemized
+    ? bill.items.flatMap((item) => item.sharedBy)
+    : participants.map((p) => p.user);
+  assertAreMembers(group, [paidBy, ...involved]);
 
   return {
     description,
     amountPaise,
     paidBy,
     splitType,
-    splits: calculateSplits(amountPaise, splitType, participants),
+    splits: calculateSplits(amountPaise, splitType, participants, bill),
+    // Undefined removes them when an itemised expense is edited into another split type.
+    items: bill?.items,
+    taxPaise: bill?.taxPaise,
+    servicePaise: bill?.servicePaise,
     category,
     date: date ?? utcToday(),
   };

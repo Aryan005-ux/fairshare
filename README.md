@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Aryan005-ux/fairshare/actions/workflows/ci.yml/badge.svg)](https://github.com/Aryan005-ux/fairshare/actions/workflows/ci.yml)
 
-**Shared expenses, settled fairly.** A group expense ledger for trips, flatmates and friends. It splits bills four different ways, keeps balances exact to the paisa, settles the whole group in the fewest possible payments, and opens your UPI app with the amount already filled in.
+**Shared expenses, settled fairly.** A group expense ledger for trips, flatmates and friends. It splits bills five ways (including item by item from a restaurant bill, with GST and service charge), keeps balances exact to the paisa, and settles the whole group in a number of payments that is **proven to be the fewest possible**. Paying back is a UPI QR code with the amount filled in, and a payment only counts once the person who received it **confirms** it.
 
 Built with MongoDB, Express, React and Node.js (MERN) for the Frigga Cloud Labs Software Developer Intern assessment.
 
@@ -41,7 +41,7 @@ Built with MongoDB, Express, React and Node.js (MERN) for the Frigga Cloud Labs 
 
 ## 2. Project overview
 
-Users create a group (a trip, a flat, a dinner club), add friends by email, and record who paid for what. FairShare keeps a running balance for every member and suggests the shortest list of payments that settles everyone. When it's time to pay back, a single tap opens any UPI app with the payee and amount filled in, and the payment is then recorded in the group.
+Users create a group (a trip, a flat, a dinner club), add friends by email, and record who paid for what. FairShare keeps a running balance for every member and suggests the shortest list of payments that settles everyone. When it's time to pay back, you scan a UPI QR code (or tap through to your UPI app on a phone) with the payee and amount filled in. The payment is recorded as **awaiting confirmation**, and the balances only change once the person who received the money confirms it.
 
 Under the hood, money is stored as **integer paise**, never floating-point rupees. Splits that don't divide evenly (₹100 between three people) are rounded with the **largest-remainder method**, so the shares always add up to exactly the total. Balances are **never stored**: they are recalculated from expenses and payments on every read, so they can't drift out of sync when something is edited or deleted.
 
@@ -52,9 +52,11 @@ Shared spending in India mostly happens in small groups: a weekend trip, flatmat
 - **Bills aren't always split equally.** One person skips the drinks, the room is split by nights stayed, the cab is split by distance.
 - **Rounding loses money.** ₹1,000.01 split two ways, or ₹100 split three ways, can't be divided evenly. Spreadsheets and mental maths quietly lose or invent paise, and totals stop matching.
 - **Too many payments.** With 4 people who all paid for different things, paying everyone back one by one can take 6 transfers. The same debts can usually be cleared in 3.
+- **Restaurant bills don't split evenly.** One person had the steak, two shared a starter, and GST and service charge sit on top of everything.
 - **Paying back is friction.** You have to look up someone's UPI ID and type the amount, then remember to tell the group you paid.
+- **"I paid you" isn't proof.** In most apps anyone can mark a debt as paid. If the money never arrived, the balances are now wrong and nobody notices.
 
-FairShare solves these with exact split rules, paisa-accurate rounding, a debt-simplification algorithm, and UPI deep links.
+FairShare solves these with exact split rules (including item-by-item bills), paisa-accurate rounding, an exact fewest-payments algorithm, UPI QR codes, and payments that the receiver has to confirm.
 
 ## 4. Features and functionality
 
@@ -72,29 +74,45 @@ FairShare solves these with exact split rules, paisa-accurate rounding, a debt-s
 
 **Expenses**
 
-- Four split types:
+- Five split types:
   - **Equally** among selected people.
   - **Exact amounts** (must add up to the total).
   - **Percentages** (must total 100%).
   - **Shares** (e.g. 2 : 1 : 1).
+  - **Itemised bill:** enter each item and tick who had it. Each item is split equally between the people who shared it, then GST and service charge (typed in, or one tap for 5% / 18% GST and 5% / 10% service) are shared in proportion to what each person ordered. The total is calculated from the bill, so it always matches.
 - **Live preview** while typing: each person's exact share, and errors such as "₹50.00 left to assign". The preview uses the same rounding as the server. A test checks 900 random expenses to prove what you see is what gets saved.
 - Categories, dates, newest-first pagination and a category filter. Expenses can be edited and deleted by their creator or by the group owner.
 
 **Balances and settling up**
 
 - Each member's net balance, with a bar showing relative size.
-- **Suggested payments:** the fewest transfers that settle the whole group, and how many payments that saves.
-- **Settle up:** record a payment, pre-filled from a suggestion. If the payee has a UPI ID, an **Open UPI app** link (`upi://pay?...`) carries the payee, amount and a note.
-- Payment history. Either person in a payment, or the owner, can remove it, which also lets the receiver dispute a payment they never got.
+- **Suggested payments that are provably the fewest.** Most expense apps use a quick greedy method that can need more payments than necessary. FairShare finds the true minimum (see [How the fewest payments are found](#how-the-fewest-payments-are-found)) and says how many payments it saves.
+- **Settle map:** an animated diagram of the group. It first draws every "who owes whom" debt, then collapses them into the simplified plan, with coins flowing along each payment. You can switch between the two views or replay it. It respects the "reduce motion" setting.
+- **Settle up with a UPI QR code:** if the payee has a UPI ID, the payment form shows a QR code that any UPI app can scan (on a laptop), and an **Open UPI app** button (on a phone). Both carry the payee, the amount and a note.
+- **Verified payments.** A payment recorded by the payer stays **awaiting confirmation** and doesn't change any balance until the receiver confirms it. The receiver can also reject it, for example if the money never arrived. A payment recorded by the receiver ("I got the cash") counts straight away.
+- Payment history with each payment's status. Either person in a payment, or the owner, can remove it.
+
+#### How the fewest payments are found
+
+After all expenses and confirmed payments are added up, each person has a net balance. Some are owed money, some owe money, and the balances add up to zero.
+
+- If a group of _n_ people with non-zero balances can be split into _k_ separate sub-groups that each add up to zero, each sub-group can settle on its own in (its size − 1) payments. That gives _n − k_ payments in total.
+- No plan can do better: in any plan, the people connected by payments form groups that each add up to zero, and connecting a group of _s_ people takes at least _s − 1_ payments. So the fewest payments is _n − k_ for the **largest** possible _k_.
+- FairShare finds that largest _k_ with dynamic programming over subsets of people (a bitmask of who's included), in O(2ⁿ · n) time. This is exact for up to 16 people with non-zero balances, which takes a few milliseconds. Larger groups fall back to the greedy method, and the API reports whether the answer was proven minimal (`provablyMinimal`).
+- Within each sub-group, the largest debtor pays the largest creditor until everyone in it is settled.
+
+Example: balances of +₹500, +₹500, −₹400, −₹300, −₹200 and −₹100 take 5 payments with the greedy method, but FairShare finds {+500, −400, −100} and {+500, −300, −200} and settles them in 4. The tests check the result against a brute-force search on 400 random groups.
 
 **Dashboard**
 
+- Payments waiting for **your** confirmation, with Confirm and Reject buttons.
 - Totals across all groups: what you're owed, what you owe, and your net balance.
 - Your groups, sorted by latest activity, with your balance in each.
 - Recent activity across all your groups.
 
 **Quality**
 
+- A designed interface: Plus Jakarta Sans, a teal colour system, gradient hero panels and subtle animations that switch off for people who prefer reduced motion.
 - Responsive layout: modals become bottom sheets and payment rows stack on phones.
 - Accessible: labelled controls, keyboard-friendly dialogs that trap focus, and status messages announced to screen readers.
 - Clear error states:
@@ -104,19 +122,20 @@ FairShare solves these with exact split rules, paisa-accurate rounding, a debt-s
 
 ## 5. Technologies used
 
-| Layer      | Technology                                                       | Why                                                                        |
-| ---------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Frontend   | React 19, Vite 8                                                 | Fast dev server and build; modern React                                    |
-| Routing    | React Router 8                                                   | Nested routes for group tabs; route guards                                 |
-| Data       | TanStack Query 5, Axios                                          | Caching, background refetching, one place for errors and session expiry    |
-| Forms      | React Hook Form + Zod                                            | Validation shared in style with the server                                 |
-| Styling    | Tailwind CSS 4, lucide-react icons, react-hot-toast              | Consistent, responsive UI without a component library                      |
-| Backend    | Node.js 22+, Express 5                                           | Async errors handled natively in Express 5                                 |
-| Database   | MongoDB Atlas, Mongoose 9                                        | Flexible documents; aggregation pipelines compute balances                 |
-| Validation | Zod 4                                                            | Every request's params, query and body validated before reaching a service |
-| Security   | bcryptjs, jsonwebtoken (HS256), helmet, cors, express-rate-limit | Hashed passwords, signed sessions, security headers, rate limits           |
-| Testing    | Vitest, Supertest, mongodb-memory-server, React Testing Library  | Real HTTP and a real MongoDB engine in tests, with no external services    |
-| Tooling    | ESLint, Prettier, GitHub Actions                                 | Lint, format and tests on every push                                       |
+| Layer      | Technology                                                             | Why                                                                        |
+| ---------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Frontend   | React 19, Vite 8                                                       | Fast dev server and build; modern React                                    |
+| Routing    | React Router 8                                                         | Nested routes for group tabs; route guards                                 |
+| Data       | TanStack Query 5, Axios                                                | Caching, background refetching, one place for errors and session expiry    |
+| Forms      | React Hook Form + Zod                                                  | Validation shared in style with the server                                 |
+| Styling    | Tailwind CSS 4, lucide-react icons, react-hot-toast, Plus Jakarta Sans | Consistent, responsive UI without a component library                      |
+| Payments   | qrcode.react                                                           | UPI QR codes drawn in the browser as SVG, with no external service         |
+| Backend    | Node.js 22+, Express 5                                                 | Async errors handled natively in Express 5                                 |
+| Database   | MongoDB Atlas, Mongoose 9                                              | Flexible documents; aggregation pipelines compute balances                 |
+| Validation | Zod 4                                                                  | Every request's params, query and body validated before reaching a service |
+| Security   | bcryptjs, jsonwebtoken (HS256), helmet, cors, express-rate-limit       | Hashed passwords, signed sessions, security headers, rate limits           |
+| Testing    | Vitest, Supertest, mongodb-memory-server, React Testing Library        | Real HTTP and a real MongoDB engine in tests, with no external services    |
+| Tooling    | ESLint, Prettier, GitHub Actions                                       | Lint, format and tests on every push                                       |
 
 ## 6. Application architecture
 
@@ -221,30 +240,34 @@ erDiagram
 
 **expenses**
 
-| Field         | Type                                           | Notes                                                                                                         |
-| ------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `group`       | ObjectId → Group                               |                                                                                                               |
-| `description` | String                                         | 1–100 characters                                                                                              |
-| `amountPaise` | Integer                                        | 1 to 1,000,000,000 (₹1 crore)                                                                                 |
-| `paidBy`      | ObjectId → User                                | Must be a member                                                                                              |
-| `splitType`   | `equal` \| `exact` \| `percentage` \| `shares` |                                                                                                               |
-| `splits`      | `[{ user, amountPaise, value }]`               | Resolved paise per person (always sum to `amountPaise`); `value` is the input (paise, basis points or shares) |
-| `category`    | enum                                           | food, groceries, transport, accommodation, entertainment, shopping, utilities, other                          |
-| `date`        | Date                                           | Calendar day at midnight UTC                                                                                  |
-| `createdBy`   | ObjectId → User                                | Creator (or owner) may edit/delete                                                                            |
-| Index         | `{ group: 1, date: -1, _id: -1 }`              | Paginated list, newest first; also serves the balance aggregation                                             |
+| Field                      | Type                                                         | Notes                                                                                                         |
+| -------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `group`                    | ObjectId → Group                                             |                                                                                                               |
+| `description`              | String                                                       | 1–100 characters                                                                                              |
+| `amountPaise`              | Integer                                                      | 1 to 1,000,000,000 (₹1 crore)                                                                                 |
+| `paidBy`                   | ObjectId → User                                              | Must be a member                                                                                              |
+| `splitType`                | `equal` \| `exact` \| `percentage` \| `shares` \| `itemized` |                                                                                                               |
+| `splits`                   | `[{ user, amountPaise, value }]`                             | Resolved paise per person (always sum to `amountPaise`); `value` is the input (paise, basis points or shares) |
+| `items`                    | `[{ name, amountPaise, sharedBy: [User] }]`                  | Itemised bills only (up to 50 items); removed when the expense is changed to another split type               |
+| `taxPaise`, `servicePaise` | Integer                                                      | Itemised bills only: GST and service charge, shared in proportion to each person's items                      |
+| `category`                 | enum                                                         | food, groceries, transport, accommodation, entertainment, shopping, utilities, other                          |
+| `date`                     | Date                                                         | Calendar day at midnight UTC                                                                                  |
+| `createdBy`                | ObjectId → User                                              | Creator (or owner) may edit/delete                                                                            |
+| Index                      | `{ group: 1, date: -1, _id: -1 }`                            | Paginated list, newest first; also serves the balance aggregation                                             |
 
 **settlements** (payments made outside the app)
 
-| Field         | Type                              | Notes                                               |
-| ------------- | --------------------------------- | --------------------------------------------------- |
-| `group`       | ObjectId → Group                  |                                                     |
-| `from`, `to`  | ObjectId → User                   | Different members; the recorder must be one of them |
-| `amountPaise` | Integer                           | Positive                                            |
-| `note`        | String                            | Up to 120 characters ("GPay", "cash", …)            |
-| `date`        | Date                              | Calendar day at midnight UTC                        |
-| `createdBy`   | ObjectId → User                   |                                                     |
-| Index         | `{ group: 1, date: -1, _id: -1 }` |                                                     |
+| Field         | Type                                   | Notes                                                                                                  |
+| ------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `group`       | ObjectId → Group                       |                                                                                                        |
+| `from`, `to`  | ObjectId → User                        | Different members; the recorder must be one of them                                                    |
+| `amountPaise` | Integer                                | Positive                                                                                               |
+| `note`        | String                                 | Up to 120 characters ("GPay", "cash", …)                                                               |
+| `status`      | `pending` \| `confirmed` \| `rejected` | `pending` when the payer records it, `confirmed` when the receiver does. Only confirmed payments count |
+| `respondedAt` | Date                                   | When the receiver confirmed or rejected it                                                             |
+| `date`        | Date                                   | Calendar day at midnight UTC                                                                           |
+| `createdBy`   | ObjectId → User                        |                                                                                                        |
+| Index         | `{ group: 1, date: -1, _id: -1 }`      |                                                                                                        |
 
 ## 9. API documentation
 
@@ -274,16 +297,16 @@ Error codes: `VALIDATION_ERROR` / `BAD_REQUEST` (400), `UNAUTHORIZED` (401), `FO
 
 **Groups**: `/api/groups` (all require login; `:groupId` routes require membership)
 
-| Method | Path                        | Access                                                     | Body / query              | Success                                                       |
-| ------ | --------------------------- | ---------------------------------------------------------- | ------------------------- | ------------------------------------------------------------- |
-| GET    | `/`                         | Logged in                                                  |                           | 200 `{ groups }` with `memberCount`, `myRole`, `myNetPaise`   |
-| POST   | `/`                         | Logged in                                                  | `{ name, description? }`  | 201 `{ group }`                                               |
-| GET    | `/:groupId`                 | Member                                                     |                           | 200 `{ group }` with members' name, email, UPI ID             |
-| PATCH  | `/:groupId`                 | Owner                                                      | `{ name?, description? }` | 200 `{ group }`                                               |
-| DELETE | `/:groupId`                 | Owner, only when all balances are zero                     |                           | 204 (409 if unsettled)                                        |
-| POST   | `/:groupId/members`         | Owner, rate-limited per user                               | `{ email }`               | 201 `{ group }` (404 no account, 409 already a member / full) |
-| DELETE | `/:groupId/members/:userId` | Owner (others) or the member (leave); balance must be zero |                           | 204                                                           |
-| GET    | `/:groupId/balances`        | Member                                                     |                           | 200 `{ balances, suggestedPayments, stats }`                  |
+| Method | Path                        | Access                                                     | Body / query              | Success                                                                      |
+| ------ | --------------------------- | ---------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------------- |
+| GET    | `/`                         | Logged in                                                  |                           | 200 `{ groups }` with `memberCount`, `myRole`, `myNetPaise`                  |
+| POST   | `/`                         | Logged in                                                  | `{ name, description? }`  | 201 `{ group }`                                                              |
+| GET    | `/:groupId`                 | Member                                                     |                           | 200 `{ group }` with members' name, email, UPI ID                            |
+| PATCH  | `/:groupId`                 | Owner                                                      | `{ name?, description? }` | 200 `{ group }`                                                              |
+| DELETE | `/:groupId`                 | Owner, only when all balances are zero                     |                           | 204 (409 if unsettled)                                                       |
+| POST   | `/:groupId/members`         | Owner, rate-limited per user                               | `{ email }`               | 201 `{ group }` (404 no account, 409 already a member / full)                |
+| DELETE | `/:groupId/members/:userId` | Owner (others) or the member (leave); balance must be zero |                           | 204                                                                          |
+| GET    | `/:groupId/balances`        | Member                                                     |                           | 200 `{ balances, suggestedPayments, pairwiseDebts, pendingPayments, stats }` |
 
 **Expenses**: `/api/groups/:groupId/expenses` (members only)
 
@@ -294,22 +317,25 @@ Error codes: `VALIDATION_ERROR` / `BAD_REQUEST` (400), `UNAUTHORIZED` (401), `FO
 | PUT    | `/:expenseId` | Creator or owner | Same as POST (full replacement; split recalculated)                                                   | 200 `{ expense }`           |
 | DELETE | `/:expenseId` | Creator or owner |                                                                                                       | 204                         |
 
+For `splitType: "itemized"`, send `items: [{ name, amountPaise, sharedBy: [userId] }]`, `taxPaise` and `servicePaise` instead of `participants`. The items, tax and service must add up to `amountPaise`, otherwise the API returns 400 with the expected and actual totals.
+
 `participants[].value` depends on `splitType`: omitted for `equal`; paise for `exact` (must sum to `amountPaise`); basis points for `percentage` (10000 = 100%, must sum to 10000); a whole number 1–1000 for `shares`. `date` is `YYYY-MM-DD` and defaults to today (UTC).
 
 **Settlements (payments)**: `/api/groups/:groupId/settlements` (members only)
 
-| Method | Path             | Access                                 | Body / query                              | Success                        |
-| ------ | ---------------- | -------------------------------------- | ----------------------------------------- | ------------------------------ |
-| GET    | `/`              | Member                                 | `?page=1&limit=20`                        | 200 `{ settlements }` + `meta` |
-| POST   | `/`              | The payer or the receiver              | `{ from, to, amountPaise, note?, date? }` | 201 `{ settlement }`           |
-| DELETE | `/:settlementId` | Either person in the payment, or owner |                                           | 204                            |
+| Method | Path             | Access                                 | Body / query                              | Success                                                                                    |
+| ------ | ---------------- | -------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------ |
+| GET    | `/`              | Member                                 | `?page=1&limit=20`                        | 200 `{ settlements }` + `meta`                                                             |
+| POST   | `/`              | The payer or the receiver              | `{ from, to, amountPaise, note?, date? }` | 201 `{ settlement }` (`pending` if the payer recorded it, `confirmed` if the receiver did) |
+| PATCH  | `/:settlementId` | The receiver only                      | `{ status: "confirmed" \| "rejected" }`   | 200 `{ settlement }` (409 if it was already answered)                                      |
+| DELETE | `/:settlementId` | Either person in the payment, or owner |                                           | 204                                                                                        |
 
 **Other**
 
-| Method | Path                     | Access    | Success                                      |
-| ------ | ------------------------ | --------- | -------------------------------------------- |
-| GET    | `/api/dashboard/summary` | Logged in | 200 `{ totals, groupCount, recentActivity }` |
-| GET    | `/api/health`            | Public    | 200 `{ status, database, uptimeSeconds }`    |
+| Method | Path                     | Access    | Success                                                            |
+| ------ | ------------------------ | --------- | ------------------------------------------------------------------ |
+| GET    | `/api/dashboard/summary` | Logged in | 200 `{ totals, groupCount, recentActivity, pendingConfirmations }` |
+| GET    | `/api/health`            | Public    | 200 `{ status, database, uptimeSeconds }`                          |
 
 **Example**: a ₹100 dinner split equally between three people:
 
@@ -407,10 +433,10 @@ npm run lint && npm run format:check
 
 No database or `.env` is needed. Server tests start a real MongoDB engine in memory (the first run downloads it, about 100 MB).
 
-| Suite  | Tests | Line coverage | What's covered                                                                                                                                                                                      |
-| ------ | ----- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Server | 197   | 98.7%         | Money logic (including randomized invariant tests), every endpoint over real HTTP, permissions, security (forged tokens, NoSQL injection, mass assignment, rate limits, origin secret), concurrency |
-| Client | 92    | 87.1%         | Money and split preview, client/server parity on 900 random expenses, every screen through the real router with the API mocked                                                                      |
+| Suite  | Tests | Line coverage | What's covered                                                                                                                                                                                                                                                                                     |
+| ------ | ----- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Server | 228   | 98.5%         | Money logic (including randomized invariant tests and a brute-force check of the fewest-payments algorithm), itemised bills, payment confirmation, every endpoint over real HTTP, permissions, security (forged tokens, NoSQL injection, mass assignment, rate limits, origin secret), concurrency |
+| Client | 107   | 88.2%         | Money and split preview, client/server parity on 900 random expenses and random itemised bills, the Settle map, every screen through the real router with the API mocked                                                                                                                           |
 
 [GitHub Actions](https://github.com/Aryan005-ux/fairshare/actions) runs formatting, lint, both suites on Node 22 and Node 26, and the production build on every push.
 
@@ -420,16 +446,18 @@ To check that the tests can actually fail, bugs were deliberately introduced int
 
 These are real screenshots of the production build, with demo data entered through the API. They're generated by [`scripts/screenshots.mjs`](scripts/screenshots.mjs), which seeds an in-memory database and drives a headless Chrome.
 
-|                                                                   |                                                                                           |
-| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| ![Dashboard](docs/screenshots/02-dashboard.png)                   | ![Expenses tab](docs/screenshots/03-expenses.png)                                         |
-| **Dashboard:** totals across groups, balances per group, activity | **Expenses:** each entry from your point of view                                          |
-| ![Add expense](docs/screenshots/04-add-expense-shares.png)        | ![Balances](docs/screenshots/05-balances.png)                                             |
-| **Add expense:** split by shares with a live, paisa-exact preview | **Balances:** 6 one-by-one payments simplified to 3                                       |
-| ![Settle up with UPI](docs/screenshots/07-settle-up-upi.png)      | ![Members](docs/screenshots/06-members.png)                                               |
-| **Settle up:** UPI link with the amount filled in                 | **Members:** owner badge, UPI status, group settings                                      |
-| ![Login](docs/screenshots/01-login.png)                           | <img src="docs/screenshots/08-mobile-balances.png" width="260" alt="Balances on a phone"> |
-| **Login**                                                         | **On a phone:** payment rows stack so names never get squeezed                            |
+|                                                                             |                                                                                           |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| ![Dashboard](docs/screenshots/02-dashboard.png)                             | ![Expenses tab](docs/screenshots/03-expenses.png)                                         |
+| **Dashboard:** a payment waiting for your confirmation, totals and activity | **Expenses:** each entry from your point of view                                          |
+| ![Itemised bill](docs/screenshots/04-itemised-bill.png)                     | ![Balances](docs/screenshots/05-balances.png)                                             |
+| **Itemised bill:** items, who had what, GST, and each person's share        | **Balances:** 6 one-by-one payments simplified to 3, the proven minimum                   |
+| ![Settle map](docs/screenshots/06-settle-map.png)                           | ![Settle up with UPI](docs/screenshots/07-settle-up-upi.png)                              |
+| **Settle map:** the simplified plan, animated from the original debts       | **Settle up:** UPI QR code with the payee and amount filled in                            |
+| ![Payments](docs/screenshots/08-payments.png)                               | <img src="docs/screenshots/09-mobile-balances.png" width="260" alt="Balances on a phone"> |
+| **Payments:** awaiting confirmation vs confirmed, with Confirm and Reject   | **On a phone**                                                                            |
+| ![Login](docs/screenshots/01-login.png)                                     |                                                                                           |
+| **Login**                                                                   |                                                                                           |
 
 ## 16. Live demonstration
 
@@ -442,9 +470,9 @@ The frontend is on Vercel and the API on Render (Singapore, next to the Atlas cl
 ## 17. Known limitations
 
 - **No invitations.** The owner adds anyone with an account by email, without them accepting first. Adding is rate-limited per user, but a proper invite-and-accept flow is still to do ([code review CR-4](docs/CODE_REVIEW.md)).
-- **Trust between members.** Like other expense-sharing apps, any member can add an expense naming other members. Only its creator or the owner can change it, and there's no approval step or edit history.
+- **Trust between members.** Like other expense-sharing apps, any member can add an expense naming other members. Only its creator or the owner can change it, and there's no approval step or edit history. (Payments, by contrast, need the receiver's confirmation.)
 - **No real-time updates.** Other members' changes appear when you navigate, or when you return to the tab once cached data is over 30 seconds old.
-- **UPI links haven't been tested on a phone.** The link format is unit-tested and the link appears correctly, but it hasn't been opened in a real UPI app.
+- **UPI links and QR codes haven't been tested with a real UPI app.** The link format is unit-tested and the QR code encodes it, but no real payment has been made through them. FairShare never handles money itself: confirmation is the receiver's word, not a bank check.
 - **Rupees only.** A single currency with no conversion.
 - **No transactions.** "Balance must be zero" checks before removing a member or deleting a group aren't atomic with the change. The window is milliseconds, and the result is recoverable ([CR-8](docs/CODE_REVIEW.md)).
 - **Sessions can't be revoked early.** Logging out deletes the cookie, but a copied token stays valid until it expires (7 days).
@@ -459,6 +487,7 @@ The frontend is on Vercel and the API on Render (Singapore, next to the Atlas cl
 - **Real-time updates** with Server-Sent Events or WebSockets.
 - **MongoDB transactions** for member removal and group deletion.
 - **Accounts:** password reset, email verification and account deletion. A token version on each user would allow "log out everywhere".
+- **Receipt scanning:** read the items from a photo of the bill into the itemised editor (needs an AI vision API key, so it's not built).
 - **Receipts** (image upload), **recurring expenses** (rent) and **CSV export**.
 - **Multiple currencies** for international trips.
 - **Playwright end-to-end tests** in CI, and an installable PWA for phones.

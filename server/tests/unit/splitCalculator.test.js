@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { allocateProportionally, calculateSplits } from '../../src/services/splitCalculator.js';
+import { createRandom } from '../helpers/random.js';
 
 const sum = (splits) => splits.reduce((total, s) => total + s.amountPaise, 0);
 const amountsByUser = (splits) => Object.fromEntries(splits.map((s) => [s.user, s.amountPaise]));
@@ -169,5 +170,104 @@ describe('calculateSplits — input validation', () => {
 
   it('rejects an unknown split type', () => {
     expect(() => calculateSplits(1000, 'random', [{ user: 'a' }])).toThrow(/Unknown split type/);
+  });
+});
+
+describe('itemized bills', () => {
+  // Pizza shared by a and b, beer for a, salad for c; 5% GST and 10% service on ₹12.00 of food.
+  const restaurantBill = {
+    items: [
+      { name: 'Pizza', amountPaise: 600, sharedBy: ['a', 'b'] },
+      { name: 'Beer', amountPaise: 300, sharedBy: ['a'] },
+      { name: 'Salad', amountPaise: 300, sharedBy: ['c'] },
+    ],
+    taxPaise: 60,
+    servicePaise: 120,
+  };
+
+  it('splits each item among who had it, then tax and service by what each person ordered', () => {
+    expect(calculateSplits(1380, 'itemized', undefined, restaurantBill)).toEqual([
+      // a ordered half the food (₹6.00 of ₹12.00), so pays half the ₹1.80 tax and service.
+      { user: 'a', amountPaise: 690, value: 600 },
+      { user: 'b', amountPaise: 345, value: 300 },
+      { user: 'c', amountPaise: 345, value: 300 },
+    ]);
+  });
+
+  it('rounds to the paisa and still adds up exactly', () => {
+    const splits = calculateSplits(110, 'itemized', undefined, {
+      items: [{ name: 'Nachos', amountPaise: 100, sharedBy: ['c', 'a', 'b'] }],
+      taxPaise: 10,
+    });
+    // ₹1.00 between three is 34 + 33 + 33; the 10 paise tax follows the same weights.
+    expect(amountsByUser(splits)).toEqual({ a: 38, b: 36, c: 36 });
+    expect(sum(splits)).toBe(110);
+  });
+
+  it('handles bills near the ₹1 crore limit without losing precision', () => {
+    // amount × weight here is 2.5 × 10¹⁷, past what a JavaScript number holds exactly.
+    const splits = calculateSplits(1_000_000_000, 'itemized', undefined, {
+      items: [
+        { name: 'Venue', amountPaise: 300_000_001, sharedBy: ['a'] },
+        { name: 'Catering', amountPaise: 199_999_999, sharedBy: ['b'] },
+      ],
+      taxPaise: 499_999_999,
+      servicePaise: 1,
+    });
+    expect(sum(splits)).toBe(1_000_000_000);
+    expect(amountsByUser(splits)).toEqual({ a: 600_000_002, b: 399_999_998 });
+  });
+
+  it('rejects a bill whose lines do not add up to the total, explaining the gap', () => {
+    expect(() => calculateSplits(1400, 'itemized', undefined, restaurantBill)).toThrow(
+      'Items, tax and service add up to 1380 paise but the expense is 1400 paise',
+    );
+  });
+
+  it.each([
+    [{ items: [] }, 'Add at least one item from the bill'],
+    [{ items: [{ name: 'Tea', amountPaise: 50, sharedBy: [] }] }, 'Choose who shared "Tea"'],
+    [
+      { items: [{ name: 'Tea', amountPaise: 50, sharedBy: ['a', 'a'] }] },
+      'Each person can appear only once on "Tea"',
+    ],
+    [{ items: [{ name: 'Tea', amountPaise: 0, sharedBy: ['a'] }] }, '"Tea" needs a price'],
+    [
+      { items: [{ name: 'Tea', amountPaise: 50, sharedBy: ['a'] }], taxPaise: -1 },
+      'Tax must be zero',
+    ],
+  ])('rejects invalid bills (%#)', (bill, message) => {
+    expect(() => calculateSplits(50, 'itemized', undefined, bill)).toThrow(message);
+  });
+
+  it('always adds up, and spreads tax within a paisa of each exact share, on random bills', () => {
+    const random = createRandom(4242);
+    for (let i = 0; i < 300; i += 1) {
+      const people = Array.from({ length: random.int(1, 8) }, () => random.objectId());
+      const items = Array.from({ length: random.int(1, 12) }, (_, n) => {
+        const sharedBy = people.filter(() => random.int(0, 1) === 1);
+        return {
+          name: `Item ${n}`,
+          amountPaise: random.int(1, 500_000),
+          sharedBy: sharedBy.length ? sharedBy : [people[0]],
+        };
+      });
+      const taxPaise = random.int(0, 50_000);
+      const servicePaise = random.int(0, 50_000);
+      const itemsPaise = items.reduce((total, item) => total + item.amountPaise, 0);
+      const total = itemsPaise + taxPaise + servicePaise;
+
+      const splits = calculateSplits(total, 'itemized', undefined, {
+        items,
+        taxPaise,
+        servicePaise,
+      });
+      expect(sum(splits)).toBe(total);
+      expect(splits.reduce((s, split) => s + split.value, 0)).toBe(itemsPaise);
+      for (const split of splits) {
+        const exactExtra = ((taxPaise + servicePaise) * split.value) / itemsPaise;
+        expect(Math.abs(split.amountPaise - split.value - exactExtra)).toBeLessThan(1);
+      }
+    }
   });
 });

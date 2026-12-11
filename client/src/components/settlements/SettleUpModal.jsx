@@ -2,7 +2,8 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
-import { Copy, Smartphone } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
+import { CircleCheck, Clock, Copy, QrCode, Smartphone } from 'lucide-react';
 import { useRecordSettlement } from '../../hooks/useSettlements.js';
 import { todayInputValue } from '../../lib/dates.js';
 import { formatINR, paiseToRupeesInput, rupeesToPaise } from '../../lib/money.js';
@@ -30,6 +31,10 @@ const settleSchema = z
 /**
  * Records a payment made outside the app (UPI, cash, bank transfer).
  * Opened from a suggested payment (who and how much pre-filled) or blank from the Payments tab.
+ *
+ * If you're paying, it shows a UPI QR code (scan it with a phone, for when you're on a laptop)
+ * and a link that opens a UPI app on a phone. A payment you record as the payer waits for the
+ * receiver to confirm it; one you record as the receiver counts straight away.
  */
 export function SettleUpModal({ group, members, currentUser, suggestion, onClose }) {
   const recordSettlement = useRecordSettlement(group._id);
@@ -58,17 +63,31 @@ export function SettleUpModal({ group, members, currentUser, suggestion, onClose
   const canPayByUpi = from === currentUser._id && payee?.upiId && amountPaise > 0;
   const nameOf = (id) =>
     id === currentUser._id ? 'You' : (members.find((m) => m._id === id)?.name ?? '');
+  const iReceive = to === currentUser._id;
+  const upiLink = canPayByUpi
+    ? buildUpiLink({
+        upiId: payee.upiId,
+        payeeName: payee.name,
+        amountPaise,
+        note: `FairShare: ${group.name}`,
+      })
+    : null;
 
   async function onSubmit(values) {
     try {
-      await recordSettlement.mutateAsync({
+      const { settlement } = await recordSettlement.mutateAsync({
         from: values.from,
         to: values.to,
         amountPaise: rupeesToPaise(values.amount),
         note: values.note,
         date: values.date,
       });
-      toast.success(`Recorded ${formatINR(rupeesToPaise(values.amount))} payment`);
+      const amountText = formatINR(settlement.amountPaise);
+      toast.success(
+        settlement.status === 'pending'
+          ? `${amountText} sent to ${settlement.to.name} to confirm`
+          : `Recorded ${amountText} payment`,
+      );
       onClose();
     } catch (error) {
       showRequestError(error, setError, ['from', 'to', 'note', 'date']);
@@ -92,7 +111,7 @@ export function SettleUpModal({ group, members, currentUser, suggestion, onClose
             Cancel
           </Button>
           <Button type="submit" form="settle-form" loading={isSubmitting} disabled={!involvesMe}>
-            Record payment
+            {iReceive ? 'Confirm received' : 'Record payment'}
           </Button>
         </>
       }
@@ -140,33 +159,59 @@ export function SettleUpModal({ group, members, currentUser, suggestion, onClose
         )}
 
         {canPayByUpi && (
-          <div className="rounded-lg border border-brand-100 bg-brand-50 p-3">
-            <p className="flex items-center gap-2 text-sm font-medium text-brand-800">
-              <Smartphone className="h-4 w-4" aria-hidden="true" />
-              Pay {payee.name} by UPI
+          <div className="rounded-xl border border-brand-100 bg-brand-50 p-4">
+            <p className="flex items-center gap-2 text-sm font-semibold text-brand-900">
+              <QrCode className="h-4 w-4" aria-hidden="true" />
+              Pay {payee.name} {formatINR(amountPaise)} by UPI
             </p>
-            <p className="mt-1 text-xs text-brand-700">
-              On your phone, this opens your UPI app with {formatINR(amountPaise)} filled in. Record
-              the payment here once it goes through.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <a
-                href={buildUpiLink({
-                  upiId: payee.upiId,
-                  payeeName: payee.name,
-                  amountPaise,
-                  note: `FairShare: ${group.name}`,
-                })}
-                className={buttonClasses({ size: 'sm' })}
-              >
-                Open UPI app
-              </a>
-              <Button variant="secondary" size="sm" onClick={copyUpiId}>
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                {payee.upiId}
-              </Button>
+            <div className="mt-3 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+              <div className="rounded-lg bg-white p-2 shadow-sm ring-1 ring-brand-100">
+                <QRCodeSVG
+                  value={upiLink}
+                  size={148}
+                  level="M"
+                  title={`UPI QR code to pay ${payee.name} ${formatINR(amountPaise)}`}
+                  data-testid="upi-qr"
+                />
+              </div>
+              <div className="space-y-3 text-xs text-brand-800">
+                <p>
+                  <strong>On a laptop:</strong> scan this with GPay, PhonePe, Paytm or any UPI app.
+                  The amount and payee are filled in for you.
+                </p>
+                <p>
+                  <strong>On this phone:</strong> open your UPI app directly.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <a href={upiLink} className={buttonClasses({ size: 'sm' })}>
+                    <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+                    Open UPI app
+                  </a>
+                  <Button variant="secondary" size="sm" onClick={copyUpiId}>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    {payee.upiId}
+                  </Button>
+                </div>
+              </div>
             </div>
           </div>
+        )}
+
+        {involvesMe && amountPaise > 0 && (
+          <p className="flex items-start gap-2 text-xs text-slate-500">
+            {iReceive ? (
+              <>
+                <CircleCheck className="mt-px h-4 w-4 shrink-0 text-owed" aria-hidden="true" />
+                You&apos;re confirming you received this, so balances update straight away.
+              </>
+            ) : (
+              <>
+                <Clock className="mt-px h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                After you pay, record it here. {nameOf(to)} will be asked to confirm before balances
+                change.
+              </>
+            )}
+          </p>
         )}
       </form>
     </Modal>

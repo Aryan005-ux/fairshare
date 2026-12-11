@@ -38,6 +38,8 @@ export const settlementsApi = {
       .get(`/groups/${groupId}/settlements`, { params })
       .then((res) => ({ ...res.data.data, meta: res.data.meta })),
   create: (groupId, body) => api.post(`/groups/${groupId}/settlements`, body).then(data),
+  respond: (groupId, settlementId, status) =>
+    api.patch(`/groups/${groupId}/settlements/${settlementId}`, { status }).then(data),
   remove: (groupId, settlementId) => api.delete(`/groups/${groupId}/settlements/${settlementId}`),
 };
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { authApi, dashboardApi, groupsApi } from '../api/endpoints.js';
+import { authApi, dashboardApi, groupsApi, settlementsApi } from '../api/endpoints.js';
 import { renderApp } from '../test/renderApp.jsx';
 import { apiError, asha, bilal, testGroup, unauthorized } from '../test/apiMocks.js';
 
@@ -16,7 +16,7 @@ vi.mock('../api/endpoints.js', () => ({
   groupsApi: { list: vi.fn(), get: vi.fn(), create: vi.fn() },
   dashboardApi: { summary: vi.fn() },
   expensesApi: { list: vi.fn() },
-  settlementsApi: {},
+  settlementsApi: { respond: vi.fn() },
 }));
 
 const emptySummary = {
@@ -119,6 +119,38 @@ describe('Dashboard', () => {
 
     expect(screen.getByText(/paid ₹3,000\.00 for/)).toBeInTheDocument();
     expect(screen.getByText(/your share ₹1,000\.00/)).toBeInTheDocument();
+  });
+
+  it('asks the user to confirm payments other members say they made to them', async () => {
+    authApi.getMe.mockResolvedValue({ user: bilal });
+    dashboardApi.summary.mockResolvedValue({
+      ...emptySummary,
+      pendingConfirmations: [
+        {
+          _id: 's1',
+          group: { _id: 'g1', name: 'Goa Trip' },
+          from: { _id: asha._id, name: asha.name },
+          amountPaise: 100000,
+          note: 'GPay',
+        },
+      ],
+    });
+    settlementsApi.respond.mockResolvedValue({ settlement: { _id: 's1', status: 'confirmed' } });
+    const user = userEvent.setup();
+    renderApp('/');
+
+    const card = within(
+      await screen.findByRole('region', { name: '1 payment is waiting for your confirmation' }),
+    );
+    expect(card.getByText(/says they paid you/)).toHaveTextContent('₹1,000.00');
+    expect(card.getByText('Goa Trip · GPay')).toBeInTheDocument();
+
+    await user.click(card.getByRole('button', { name: "Confirm Asha Rao's ₹1,000.00 payment" }));
+
+    await waitFor(() =>
+      expect(settlementsApi.respond).toHaveBeenCalledWith('g1', 's1', 'confirmed'),
+    );
+    await waitFor(() => expect(dashboardApi.summary).toHaveBeenCalledTimes(2));
   });
 
   it('creates a group and opens it on the Members tab to invite people', async () => {

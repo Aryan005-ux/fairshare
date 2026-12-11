@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterEach, afterAll, beforeEach } from 'vitest';
 import { useTestDB } from '../helpers/db.js';
 import { createGroupWithMembers, signUp } from '../helpers/factories.js';
+import { Settlement } from '../../src/models/Settlement.js';
 
 useTestDB({ beforeAll, afterEach, afterAll });
 
@@ -113,7 +114,11 @@ describe('GET /groups/:groupId/balances', () => {
     expect(res.body.data.stats).toEqual({
       paymentsWithoutSimplification: 6,
       paymentsWithSimplification: 3,
+      provablyMinimal: true,
     });
+    // The unsimplified picture behind the "6": every pair that still owes each other.
+    expect(res.body.data.pairwiseDebts).toHaveLength(6);
+    expect(res.body.data.pairwiseDebts.every((d) => d.from.name && d.to.name)).toBe(true);
   });
 
   it('includes UPI IDs so the client can build payment links', async () => {
@@ -142,13 +147,17 @@ describe('GET /groups/:groupId/balances', () => {
 });
 
 describe('settlements', () => {
-  it('lets the payer record a payment and updates balances', async () => {
-    const res = await B.agent
+  it('counts a payment recorded by the receiver at once', async () => {
+    const res = await A.agent
       .post(url('/settlements'))
       .send({ from: B.user._id, to: A.user._id, amountPaise: 47_500, note: 'UPI' });
 
     expect(res.status).toBe(201);
-    expect(res.body.data.settlement).toMatchObject({ amountPaise: 47_500, note: 'UPI' });
+    expect(res.body.data.settlement).toMatchObject({
+      amountPaise: 47_500,
+      note: 'UPI',
+      status: 'confirmed',
+    });
     expect(res.body.data.settlement.from.name).toBe(B.user.name);
 
     const balances = (await B.agent.get(url('/balances'))).body.data.balances;
@@ -223,6 +232,142 @@ describe('settlements', () => {
   });
 });
 
+describe('payment confirmation', () => {
+  async function payerRecords(amountPaise = 47_500) {
+    const res = await B.agent
+      .post(url('/settlements'))
+      .send({ from: B.user._id, to: A.user._id, amountPaise, note: 'GPay' })
+      .expect(201);
+    return res.body.data.settlement;
+  }
+  const respond = (actor, settlementId, status) =>
+    actor.agent.patch(url(`/settlements/${settlementId}`)).send({ status });
+  const netOf = async (person) =>
+    netByName((await A.agent.get(url('/balances'))).body.data.balances)[person.user.name];
+
+  it("keeps a payment recorded by the payer pending, without changing anyone's balance", async () => {
+    const settlement = await payerRecords();
+
+    expect(settlement.status).toBe('pending');
+    expect(await netOf(B)).toBe(-47_500);
+    expect(await netOf(A)).toBe(355_000);
+
+    const summary = (await C.agent.get(url('/balances'))).body.data;
+    expect(summary.pendingPayments).toHaveLength(1);
+    expect(summary.pendingPayments[0]).toMatchObject({
+      _id: settlement._id,
+      amountPaise: 47_500,
+      from: { name: B.user.name },
+      to: { name: A.user.name },
+    });
+  });
+
+  it('counts the payment once the receiver confirms it', async () => {
+    const settlement = await payerRecords();
+
+    const res = await respond(A, settlement._id, 'confirmed');
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.settlement.status).toBe('confirmed');
+    expect(await netOf(B)).toBe(0);
+    expect((await A.agent.get(url('/balances'))).body.data.pendingPayments).toEqual([]);
+  });
+
+  it('leaves balances unchanged when the receiver rejects it, and keeps it in the history', async () => {
+    const settlement = await payerRecords();
+
+    const res = await respond(A, settlement._id, 'rejected');
+
+    expect(res.status).toBe(200);
+    expect(await netOf(B)).toBe(-47_500);
+    const list = (await B.agent.get(url('/settlements'))).body.data.settlements;
+    expect(list.map((s) => s.status)).toEqual(['rejected']);
+  });
+
+  it('only lets the receiver answer, and only once', async () => {
+    const settlement = await payerRecords();
+
+    expect((await respond(B, settlement._id, 'confirmed')).status).toBe(403); // the payer
+    expect((await respond(C, settlement._id, 'confirmed')).status).toBe(403); // a bystander
+    expect((await respond(A, settlement._id, 'confirmed')).status).toBe(200);
+
+    const again = await respond(A, settlement._id, 'rejected');
+    expect(again.status).toBe(409);
+    expect(again.body.error.message).toBe('This payment has already been confirmed');
+    expect(await netOf(B)).toBe(0);
+  });
+
+  it('applies exactly one answer when confirm and reject arrive together', async () => {
+    const settlement = await payerRecords();
+
+    const results = await Promise.all([
+      respond(A, settlement._id, 'confirmed'),
+      respond(A, settlement._id, 'rejected'),
+    ]);
+
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
+
+  it('rejects an unknown status and an unknown payment', async () => {
+    const settlement = await payerRecords();
+
+    expect((await respond(A, settlement._id, 'pending')).status).toBe(400);
+    expect((await respond(A, '507f1f77bcf86cd799439011', 'confirmed')).status).toBe(404);
+  });
+
+  it("shows payments waiting for the receiver on the receiver's dashboard only", async () => {
+    const settlement = await payerRecords();
+
+    const forA = (await A.agent.get('/api/dashboard/summary')).body.data.pendingConfirmations;
+    const forB = (await B.agent.get('/api/dashboard/summary')).body.data.pendingConfirmations;
+    expect(forA).toHaveLength(1);
+    expect(forA[0]).toMatchObject({
+      _id: settlement._id,
+      amountPaise: 47_500,
+      from: { name: B.user.name },
+      group: { name: 'Goa Trip' },
+    });
+    expect(forB).toEqual([]);
+
+    await respond(A, settlement._id, 'confirmed').expect(200);
+    expect((await A.agent.get('/api/dashboard/summary')).body.data.pendingConfirmations).toEqual(
+      [],
+    );
+  });
+
+  it("doesn't let someone leave while a payment involving them is pending", async () => {
+    // D settles up in full, but A hasn't confirmed yet: D's confirmed balance is still owed.
+    const owed = -(await netOf(D));
+    const created = await D.agent
+      .post(url('/settlements'))
+      .send({ from: D.user._id, to: A.user._id, amountPaise: owed })
+      .expect(201);
+
+    const blocked = await D.agent.delete(url(`/members/${D.user._id}`));
+    expect(blocked.status).toBe(409);
+
+    await respond(A, created.body.data.settlement._id, 'confirmed').expect(200);
+    // Confirmed: D now owes nothing to A, though D still has other debts in this scenario.
+    expect(await netOf(D)).toBe(0);
+  });
+
+  it('counts payments recorded before confirmation existed (no status) as confirmed', async () => {
+    await Settlement.collection.insertOne({
+      group: new Settlement.base.Types.ObjectId(group._id),
+      from: new Settlement.base.Types.ObjectId(B.user._id),
+      to: new Settlement.base.Types.ObjectId(A.user._id),
+      amountPaise: 47_500,
+      note: '',
+      date: new Date(),
+      createdBy: new Settlement.base.Types.ObjectId(B.user._id),
+    });
+
+    expect(await netOf(B)).toBe(0);
+    const list = (await B.agent.get(url('/settlements'))).body.data.settlements;
+    expect(list[0].status).toBe('confirmed');
+  });
+});
+
 describe('GET /dashboard/summary', () => {
   it("totals the user's position across all groups", async () => {
     // A second group where A owes B ₹100.
@@ -266,6 +411,7 @@ describe('GET /dashboard/summary', () => {
       totals: { youAreOwedPaise: 0, youOwePaise: 0, netPaise: 0 },
       groupCount: 0,
       recentActivity: [],
+      pendingConfirmations: [],
     });
   });
 });

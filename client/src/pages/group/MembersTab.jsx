@@ -104,10 +104,7 @@ function GroupSettings({ group }) {
 
   return (
     <section aria-labelledby="settings-heading" className="space-y-3">
-      <h2
-        id="settings-heading"
-        className="text-sm font-semibold uppercase tracking-wide text-slate-500"
-      >
+      <h2 id="settings-heading" className="section-title">
         Group settings
       </h2>
       <Card className="p-4 sm:p-5">
@@ -172,10 +169,7 @@ export default function MembersTab() {
   return (
     <div className="space-y-8">
       <section aria-labelledby="members-heading" className="space-y-3">
-        <h2
-          id="members-heading"
-          className="text-sm font-semibold uppercase tracking-wide text-slate-500"
-        >
+        <h2 id="members-heading" className="section-title">
           {members.length} {members.length === 1 ? 'member' : 'members'}
         </h2>
         {isOwner && <AddMemberForm groupId={group._id} />}

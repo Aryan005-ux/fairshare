@@ -1,5 +1,10 @@
 import mongoose from 'mongoose';
-import { EXPENSE_CATEGORIES, MAX_AMOUNT_PAISE, SPLIT_TYPES } from '../config/constants.js';
+import {
+  EXPENSE_CATEGORIES,
+  MAX_AMOUNT_PAISE,
+  MAX_ITEM_NAME_LENGTH,
+  SPLIT_TYPES,
+} from '../config/constants.js';
 import { utcToday } from '../utils/dates.js';
 
 const { ObjectId } = mongoose.Schema.Types;
@@ -16,6 +21,16 @@ const splitSchema = new mongoose.Schema(
     user: { type: ObjectId, ref: 'User', required: true },
     amountPaise: { type: Number, required: true, min: 0, validate: integer },
     value: { type: Number, default: null },
+  },
+  { _id: false },
+);
+
+/** One line of an itemised bill, kept so the bill can be shown and edited later. */
+const billItemSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: MAX_ITEM_NAME_LENGTH },
+    amountPaise: { type: Number, required: true, min: 1, validate: integer },
+    sharedBy: [{ type: ObjectId, ref: 'User' }],
   },
   { _id: false },
 );
@@ -50,6 +65,10 @@ const expenseSchema = new mongoose.Schema(
         },
       ],
     },
+    // Itemised bills only (absent otherwise): the lines, GST and service charge as on the bill.
+    items: { type: [billItemSchema], default: undefined },
+    taxPaise: { type: Number, min: 0, validate: integer },
+    servicePaise: { type: Number, min: 0, validate: integer },
     category: { type: String, enum: EXPENSE_CATEGORIES, default: 'other' },
     date: { type: Date, required: true, default: () => utcToday() }, // calendar day, midnight UTC
     createdBy: { type: ObjectId, ref: 'User', required: true },

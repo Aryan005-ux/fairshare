@@ -3,7 +3,12 @@ import { User } from '../models/User.js';
 import { Expense } from '../models/Expense.js';
 import { Settlement } from '../models/Settlement.js';
 import { ApiError } from '../utils/ApiError.js';
-import { GROUP_ROLES, MAX_GROUP_MEMBERS, PUBLIC_USER_FIELDS } from '../config/constants.js';
+import {
+  GROUP_ROLES,
+  MAX_GROUP_MEMBERS,
+  PUBLIC_USER_FIELDS,
+  SETTLEMENT_STATUS,
+} from '../config/constants.js';
 import { getNetBalances, getUserNetBalance, getUserNetByGroup } from './balanceService.js';
 
 /** The groups a user belongs to, newest activity first, with their own balance in each. */
@@ -130,6 +135,18 @@ export async function removeMember(group, actor, targetUserId) {
       {
         netPaise,
       },
+    );
+  }
+
+  // A pending payment involving them could never be confirmed or rejected after they leave.
+  const pendingCount = await Settlement.countDocuments({
+    group: group._id,
+    status: SETTLEMENT_STATUS.PENDING,
+    $or: [{ from: target.user }, { to: target.user }],
+  });
+  if (pendingCount > 0) {
+    throw ApiError.conflict(
+      'This member has a payment waiting for confirmation. Confirm, reject or remove it first.',
     );
   }
 

@@ -17,8 +17,8 @@ export function AppLayout() {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4">
+      <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/70 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4">
           <Link to="/" aria-label="FairShare home">
             <Logo />
           </Link>
@@ -26,8 +26,8 @@ export function AppLayout() {
             <NavLink
               to="/profile"
               className={({ isActive }) =>
-                `flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-slate-100 ${
-                  isActive ? 'bg-slate-100' : ''
+                `flex items-center gap-2 rounded-full py-1 pr-3 pl-1 text-sm ring-1 transition-colors hover:bg-white ${
+                  isActive ? 'bg-white ring-brand-200' : 'ring-transparent hover:ring-slate-200'
                 }`
               }
             >

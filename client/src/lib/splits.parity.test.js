@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 // The server's real implementation, imported across the monorepo on purpose: this test exists
 // to prove the live preview in the expense form shows exactly what the server will save.
-import { calculateSplits } from '../../../server/src/services/splitCalculator.js';
-import { computeSplit } from './splits.js';
+import {
+  calculateItemizedSplits,
+  calculateSplits,
+} from '../../../server/src/services/splitCalculator.js';
+import { computeItemizedSplit, computeSplit } from './splits.js';
 import { basisPointsToPercentInput, paiseToRupeesInput } from './money.js';
 
 /** Seeded PRNG (mulberry32) so every run checks the same cases. */
@@ -63,6 +66,35 @@ describe.each([11, 22, 33])('expense form preview matches the server (seed %i)',
       const saved = calculateSplits(amountPaise, splitType, preview.participants);
       for (const split of saved) {
         expect(preview.amounts[split.user]).toBe(split.amountPaise);
+      }
+    }
+  });
+});
+
+describe.each([44, 55])('itemised bill preview matches the server (seed %i)', (seed) => {
+  it('gives every person the same share and sends what the server expects', () => {
+    const random = createRandom(seed);
+    for (let i = 0; i < 300; i += 1) {
+      const people = Array.from({ length: random.int(1, 10) }, () => random.objectId());
+      const items = Array.from({ length: random.int(1, 15) }, (_, n) => {
+        const sharedBy = people.filter(() => random.int(0, 1) === 1);
+        return {
+          name: `Item ${n + 1}`,
+          amount: paiseToRupeesInput(random.int(1, 2_000_000)),
+          sharedBy: sharedBy.length ? sharedBy : [random.pick(people)],
+        };
+      });
+      const tax = random.int(0, 3) === 0 ? '' : paiseToRupeesInput(random.int(0, 200_000));
+      const service = paiseToRupeesInput(random.int(0, 200_000));
+
+      const preview = computeItemizedSplit({ items, tax, service });
+      expect(preview.error).toBeNull();
+
+      const saved = calculateItemizedSplits(preview.totalPaise, preview.payload);
+      expect(saved.length).toBe(Object.keys(preview.amounts).length);
+      for (const split of saved) {
+        expect(preview.amounts[split.user]).toBe(split.amountPaise);
+        expect(preview.subtotals[split.user]).toBe(split.value);
       }
     }
   });

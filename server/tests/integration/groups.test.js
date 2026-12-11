@@ -231,7 +231,8 @@ describe('deleting a group', () => {
   it('deletes a settled group and its expenses', async () => {
     const { group, owner, members } = await createGroupWithMembers(1);
     await addSharedExpense(owner, members[0], group._id, 1000);
-    await members[0].agent
+    // Recorded by the receiver, so it counts at once.
+    await owner.agent
       .post(`/api/groups/${group._id}/settlements`)
       .send({ from: members[0].user._id, to: owner.user._id, amountPaise: 500 })
       .expect(201);

@@ -125,6 +125,95 @@ describe('POST /groups/:groupId/expenses', () => {
   });
 });
 
+describe('itemized bills', () => {
+  // A dinner bill: owner and alice share a pizza, bob has a salad; 5% GST and 10% service.
+  const billExpense = (overrides = {}) => ({
+    description: 'Dinner at the shack',
+    amountPaise: 138_000,
+    paidBy: owner.user._id,
+    splitType: 'itemized',
+    items: [
+      { name: 'Wood-fired pizza', amountPaise: 60_000, sharedBy: [owner.user._id, alice.user._id] },
+      { name: 'Craft beer', amountPaise: 30_000, sharedBy: [owner.user._id] },
+      { name: 'Caesar salad', amountPaise: 30_000, sharedBy: [bob.user._id] },
+    ],
+    taxPaise: 6_000,
+    servicePaise: 12_000,
+    category: 'food',
+    ...overrides,
+  });
+  const shareOf = (expense, member) =>
+    expense.splits.find((s) => s.user._id === member.user._id)?.amountPaise;
+
+  it('splits each item among who had it and spreads tax and service by what they ordered', async () => {
+    const res = await alice.agent.post(expensesUrl).send(billExpense());
+
+    expect(res.status).toBe(201);
+    const { expense } = res.body.data;
+    expect(shareOf(expense, owner)).toBe(69_000);
+    expect(shareOf(expense, alice)).toBe(34_500);
+    expect(shareOf(expense, bob)).toBe(34_500);
+    // The bill itself is kept, so it can be shown and edited later.
+    expect(expense.items.map((i) => i.name)).toEqual([
+      'Wood-fired pizza',
+      'Craft beer',
+      'Caesar salad',
+    ]);
+    expect(expense.items[0].sharedBy).toEqual([owner.user._id, alice.user._id]);
+    expect(expense).toMatchObject({ taxPaise: 6_000, servicePaise: 12_000 });
+
+    const { balances } = (await owner.agent.get(`/api/groups/${group._id}/balances`)).body.data;
+    expect(balances.find((b) => b.user._id === bob.user._id).netPaise).toBe(-34_500);
+  });
+
+  it('rejects a bill whose lines do not add up to the total', async () => {
+    const res = await owner.agent.post(expensesUrl).send(billExpense({ amountPaise: 140_000 }));
+    expect(res.status).toBe(400);
+    expect(res.body.error.details).toEqual({ expected: 140_000, actual: 138_000 });
+  });
+
+  it('rejects an item shared with someone outside the group', async () => {
+    const outsider = await signUp();
+    const res = await owner.agent.post(expensesUrl).send(
+      billExpense({
+        amountPaise: 1_000,
+        items: [{ name: 'Tea', amountPaise: 1_000, sharedBy: [outsider.user._id] }],
+        taxPaise: 0,
+        servicePaise: 0,
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(res.body.error.details.nonMembers).toEqual([outsider.user._id]);
+  });
+
+  it.each([
+    ['no items', { items: undefined }, 'body.items'],
+    [
+      'an item without a name',
+      { items: [{ name: ' ', amountPaise: 100, sharedBy: [] }] },
+      'body.items.0.name',
+    ],
+    ['negative tax', { taxPaise: -5 }, 'body.taxPaise'],
+  ])('returns 400 for %s', async (_label, override, path) => {
+    const res = await owner.agent.post(expensesUrl).send(billExpense(override));
+    expect(res.status).toBe(400);
+    expect(res.body.error.details.map((d) => d.path)).toContain(path);
+  });
+
+  it('drops the bill lines when the expense is changed to another split type', async () => {
+    const created = (await owner.agent.post(expensesUrl).send(billExpense())).body.data.expense;
+
+    const res = await owner.agent
+      .put(`${expensesUrl}/${created._id}`)
+      .send(equalExpense({ amountPaise: 138_000 }));
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.expense.splitType).toBe('equal');
+    expect(res.body.data.expense).not.toHaveProperty('items');
+    expect(res.body.data.expense).not.toHaveProperty('taxPaise');
+  });
+});
+
 describe('GET /groups/:groupId/expenses', () => {
   beforeEach(async () => {
     const dates = ['2026-12-01', '2026-12-03', '2026-12-02'];

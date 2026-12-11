@@ -11,6 +11,11 @@ import { EmptyState, ErrorState, Spinner } from '../../components/ui/feedback.js
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog.jsx';
 import { Pagination } from '../../components/ui/Pagination.jsx';
 import { SettleUpModal } from '../../components/settlements/SettleUpModal.jsx';
+import {
+  ConfirmPaymentButtons,
+  PaymentStatusBadge,
+} from '../../components/settlements/PaymentStatus.jsx';
+import { statusOf } from '../../lib/payments.js';
 
 export default function SettlementsTab() {
   const { group, members, currentUser, isOwner } = useOutletContext();
@@ -52,7 +57,7 @@ export default function SettlementsTab() {
           <EmptyState
             icon={ArrowRightLeft}
             title="No payments yet"
-            description="When someone pays a friend back, record it here and the balances update instantly."
+            description="When someone pays a friend back, record it here. It counts once the person who received the money confirms it."
           />
         ) : (
           <>
@@ -62,24 +67,56 @@ export default function SettlementsTab() {
                   // Matches the API: either person in the payment, or the owner.
                   const canDelete =
                     isOwner || [settlement.from._id, settlement.to._id].includes(currentUser._id);
+                  const status = statusOf(settlement);
+                  const awaitingMe = status === 'pending' && settlement.to._id === currentUser._id;
                   return (
-                    <li key={settlement._id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+                    <li
+                      key={settlement._id}
+                      className={`flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5 ${
+                        awaitingMe ? 'bg-amber-50/60' : ''
+                      }`}
+                    >
+                      <div
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                          {
+                            confirmed: 'bg-emerald-50 text-emerald-600',
+                            pending: 'bg-amber-50 text-amber-600',
+                            rejected: 'bg-slate-100 text-slate-400',
+                          }[status]
+                        }`}
+                      >
                         <ArrowRightLeft className="h-4 w-4" aria-hidden="true" />
                       </div>
                       <div className="min-w-0 flex-1 text-sm">
-                        <p className="text-slate-900">
-                          <span className="font-medium">{name(settlement.from)}</span> paid{' '}
-                          <span className="font-medium">{name(settlement.to)}</span>
+                        <p className={status === 'rejected' ? 'text-slate-500' : 'text-slate-900'}>
+                          <span className="font-medium">{name(settlement.from)}</span>{' '}
+                          {status === 'confirmed' ? 'paid' : 'says they paid'}{' '}
+                          <span className="font-medium">
+                            {name(settlement.to).replace(/^You$/, 'you')}
+                          </span>
                         </p>
-                        <p className="truncate text-xs text-slate-500">
-                          {formatCalendarDate(settlement.date)}
-                          {settlement.note && ` · ${settlement.note}`}
-                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                          <PaymentStatusBadge status={status} />
+                          <span>
+                            {formatCalendarDate(settlement.date)}
+                            {settlement.note && ` · ${settlement.note}`}
+                          </span>
+                        </div>
                       </div>
-                      <span className="font-semibold tabular-nums text-slate-900">
+                      <span
+                        className={`font-semibold tabular-nums ${
+                          status === 'rejected' ? 'text-slate-400 line-through' : 'text-slate-900'
+                        }`}
+                      >
                         {formatINR(settlement.amountPaise)}
                       </span>
+                      {awaitingMe && (
+                        <ConfirmPaymentButtons
+                          groupId={group._id}
+                          settlement={settlement}
+                          payerName={settlement.from.name}
+                        />
+                      )}
                       {canDelete && (
                         <button
                           type="button"
@@ -119,7 +156,11 @@ export default function SettlementsTab() {
         loading={deleteSettlement.isPending}
         title="Remove this payment?"
         confirmLabel="Remove"
-        message="The amount will be added back to the balances, as if it was never paid."
+        message={
+          pendingDelete && statusOf(pendingDelete) !== 'confirmed'
+            ? "This payment was never confirmed, so balances won't change."
+            : 'The amount will be added back to the balances, as if it was never paid.'
+        }
       />
     </section>
   );

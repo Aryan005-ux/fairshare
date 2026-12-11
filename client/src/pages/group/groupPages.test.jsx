@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { authApi, expensesApi, groupsApi, settlementsApi } from '../../api/endpoints.js';
 import { renderApp } from '../../test/renderApp.jsx';
@@ -30,7 +30,7 @@ vi.mock('../../api/endpoints.js', () => ({
   },
   dashboardApi: { summary: vi.fn() },
   expensesApi: { list: vi.fn(), create: vi.fn(), replace: vi.fn(), remove: vi.fn() },
-  settlementsApi: { list: vi.fn(), create: vi.fn(), remove: vi.fn() },
+  settlementsApi: { list: vi.fn(), create: vi.fn(), remove: vi.fn(), respond: vi.fn() },
 }));
 
 /** Opens a group tab as `me`, where `group` is what the API says about the group. */
@@ -72,6 +72,24 @@ describe('Balances tab', () => {
 
     expect(await screen.findByText(/5 payments/)).toBeInTheDocument();
     expect(screen.getByText(/settles the whole group in/)).toHaveTextContent('2');
+    // Without the server's guarantee, it doesn't claim the plan is the best possible.
+    expect(screen.queryByText(/fewest\s+possible/)).not.toBeInTheDocument();
+  });
+
+  it('says when the plan is proven to be the fewest payments possible', async () => {
+    groupsApi.balances.mockResolvedValue({
+      ...unsettledBalances,
+      stats: {
+        paymentsWithoutSimplification: 2,
+        paymentsWithSimplification: 2,
+        provablyMinimal: true,
+      },
+    });
+    openGroup('/balances');
+
+    expect(await screen.findByText(/is the fewest\s+possible/)).toHaveTextContent(
+      '2 payments is the fewest possible',
+    );
   });
 
   it('celebrates when everyone is settled up', async () => {
@@ -87,7 +105,15 @@ describe('Balances tab', () => {
   });
 
   it('settles a suggested payment with a UPI link, records it and refreshes balances', async () => {
-    settlementsApi.create.mockResolvedValue({ settlement: { _id: 's2' } });
+    settlementsApi.create.mockResolvedValue({
+      settlement: {
+        _id: 's2',
+        from: { _id: asha._id, name: asha.name },
+        to: { _id: bilal._id, name: bilal.name },
+        amountPaise: 100000,
+        status: 'pending',
+      },
+    });
     const user = userEvent.setup();
     openGroup('/balances');
 
@@ -101,6 +127,10 @@ describe('Balances tab', () => {
     expect(params.get('pa')).toBe('bilal@okaxis');
     expect(params.get('am')).toBe('1000.00');
     expect(params.get('cu')).toBe('INR');
+    // The same payment as a QR code, for paying from a laptop with a phone.
+    expect(dialog.getByTestId('upi-qr')).toBeInTheDocument();
+    expect(dialog.getByTitle('UPI QR code to pay Bilal Khan ₹1,000.00')).toBeInTheDocument();
+    expect(dialog.getByText(/Bilal Khan will be asked to confirm/)).toBeInTheDocument();
 
     await user.click(dialog.getByRole('button', { name: 'Record payment' }));
 
@@ -113,7 +143,7 @@ describe('Balances tab', () => {
         date: todayInputValue(),
       }),
     );
-    expect(await screen.findByText('Recorded ₹1,000.00 payment')).toBeInTheDocument();
+    expect(await screen.findByText('₹1,000.00 sent to Bilal Khan to confirm')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() => expect(groupsApi.balances).toHaveBeenCalledTimes(2));
   });
@@ -128,6 +158,46 @@ describe('Balances tab', () => {
 
     const dialog = within(screen.getByRole('dialog', { name: 'Asha Rao → You' }));
     expect(dialog.queryByRole('link', { name: 'Open UPI app' })).not.toBeInTheDocument();
+    expect(dialog.queryByTestId('upi-qr')).not.toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: 'Confirm received' })).toBeInTheDocument();
+    expect(dialog.getByText(/balances update straight away/)).toBeInTheDocument();
+  });
+
+  it('lists payments waiting for confirmation, with Confirm for the receiver only', async () => {
+    const pending = {
+      _id: 's9',
+      from: { _id: asha._id, name: asha.name },
+      to: { _id: bilal._id, name: bilal.name },
+      amountPaise: 100000,
+      note: 'GPay',
+    };
+    groupsApi.balances.mockResolvedValue({ ...unsettledBalances, pendingPayments: [pending] });
+    settlementsApi.respond.mockResolvedValue({ settlement: { ...pending, status: 'confirmed' } });
+    const user = userEvent.setup();
+
+    // Asha, the payer, sees it's waiting on Bilal, and isn't invited to pay again.
+    openGroup('/balances');
+    const asPayer = within(await screen.findByRole('region', { name: 'Waiting for confirmation' }));
+    expect(asPayer.getByText(/Counts once Bilal Khan confirms it/)).toBeInTheDocument();
+    expect(asPayer.queryByRole('button', { name: /Confirm/ })).not.toBeInTheDocument();
+    const suggested = within(screen.getByRole('region', { name: 'Suggested payments' }));
+    expect(suggested.getByText('Awaiting confirmation')).toBeInTheDocument();
+    expect(suggested.queryByRole('button', { name: 'Settle up' })).not.toBeInTheDocument();
+    cleanup();
+
+    // Bilal, the receiver, can confirm it.
+    openGroup('/balances', { me: bilal, group: groupAsMember });
+    const asReceiver = within(
+      await screen.findByRole('region', { name: 'Waiting for confirmation' }),
+    );
+    await user.click(
+      asReceiver.getByRole('button', { name: "Confirm Asha Rao's ₹1,000.00 payment" }),
+    );
+
+    await waitFor(() =>
+      expect(settlementsApi.respond).toHaveBeenCalledWith('g1', 's9', 'confirmed'),
+    );
+    expect(await screen.findByText('Confirmed: Asha Rao paid you ₹1,000.00')).toBeInTheDocument();
   });
 });
 
@@ -206,6 +276,61 @@ describe('Payments tab', () => {
     expect(payments.getAllByRole('listitem')).toHaveLength(2);
     // Only the payment Bilal received is removable by him, although Chitra recorded it.
     expect(payments.getAllByRole('button', { name: 'Remove payment' })).toHaveLength(1);
+  });
+
+  it('shows whether each payment is confirmed, pending or rejected', async () => {
+    settlementsApi.list.mockResolvedValue(
+      page(
+        [
+          { ...testSettlement, status: 'pending' },
+          { ...testSettlement, _id: 's2', status: 'rejected' },
+          { ...testSettlement, _id: 's3' }, // recorded before statuses existed
+        ],
+        'settlements',
+      ),
+    );
+    openGroup('/settlements');
+
+    const payments = within(await screen.findByRole('region', { name: 'Payments' }));
+    expect(await payments.findByText('Awaiting confirmation')).toBeInTheDocument();
+    expect(payments.getByText('Rejected')).toBeInTheDocument();
+    expect(payments.getByText('Confirmed')).toBeInTheDocument();
+    // Asha owns the group but didn't receive these, so she can't confirm them.
+    expect(payments.queryByRole('button', { name: /^Confirm/ })).not.toBeInTheDocument();
+  });
+
+  it('lets the receiver confirm or reject a pending payment', async () => {
+    // Chitra says she paid Bilal; Bilal is the receiver.
+    settlementsApi.list.mockResolvedValue(
+      page(
+        [
+          { ...testSettlement, status: 'pending' },
+          { ...testSettlement, _id: 's2', amountPaise: 50000, status: 'pending' },
+        ],
+        'settlements',
+      ),
+    );
+    settlementsApi.respond.mockResolvedValue({ settlement: { ...testSettlement } });
+    const user = userEvent.setup();
+    openGroup('/settlements', { me: bilal, group: groupAsMember });
+
+    await user.click(
+      await screen.findByRole('button', { name: "Confirm Chitra Iyer's ₹1,000.00 payment" }),
+    );
+    await waitFor(() =>
+      expect(settlementsApi.respond).toHaveBeenCalledWith('g1', 's1', 'confirmed'),
+    );
+
+    // Rejecting asks first, because it can't be undone.
+    await user.click(screen.getByRole('button', { name: "Reject Chitra Iyer's ₹500.00 payment" }));
+    const dialog = within(screen.getByRole('dialog', { name: "Reject Chitra Iyer's payment?" }));
+    expect(dialog.getByText(/Only reject it if you never received ₹500\.00/)).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Reject payment' }));
+
+    await waitFor(() =>
+      expect(settlementsApi.respond).toHaveBeenCalledWith('g1', 's2', 'rejected'),
+    );
+    expect(await screen.findByText("Rejected Chitra Iyer's ₹500.00 payment")).toBeInTheDocument();
   });
 
   it('removes a payment after confirmation, and reports a failure', async () => {

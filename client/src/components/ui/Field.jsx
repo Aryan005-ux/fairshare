@@ -1,8 +1,8 @@
 import { useId } from 'react';
 
 const CONTROL =
-  'block w-full rounded-lg border-0 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm ' +
-  'ring-1 ring-slate-300 ring-inset placeholder:text-slate-400 ' +
+  'block w-full rounded-xl border-0 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-xs ' +
+  'ring-1 ring-slate-200 ring-inset placeholder:text-slate-400 hover:ring-slate-300 ' +
   'focus:ring-2 focus:ring-brand-600 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500';
 const CONTROL_ERROR = 'ring-red-400 focus:ring-red-500';
 

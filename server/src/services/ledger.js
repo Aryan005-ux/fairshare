@@ -31,10 +31,13 @@ export function computeNetBalances(expenseDebts, settlements, memberIds = []) {
 }
 
 /**
- * How many payments the group would need WITHOUT simplification: one per pair of people
- * with an outstanding balance between them. Shown next to the simplified count.
+ * Who owes whom WITHOUT simplification: one debt per pair of people with an outstanding
+ * balance between them, netted in both directions. Drawn as the "before" picture of the
+ * Settle map, and counted next to the simplified number of payments.
+ *
+ * @returns {{ from: string, to: string, amountPaise: number }[]}  from owes to
  */
-export function countPairwiseDebts(expenseDebts, settlements) {
+export function pairwiseDebts(expenseDebts, settlements) {
   const pairBalance = new Map(); // key "a|b" with a < b; positive = a owes b
 
   const record = (owes, owed, amount) => {
@@ -49,5 +52,12 @@ export function countPairwiseDebts(expenseDebts, settlements) {
   // A settlement from → to cancels debt in the from → to direction.
   for (const { from, to, amountPaise } of settlements) record(to, from, amountPaise);
 
-  return [...pairBalance.values()].filter((balance) => balance !== 0).length;
+  return [...pairBalance.entries()]
+    .filter(([, balance]) => balance !== 0)
+    .map(([key, balance]) => {
+      const [a, b] = key.split('|');
+      return balance > 0
+        ? { from: a, to: b, amountPaise: balance }
+        : { from: b, to: a, amountPaise: -balance };
+    });
 }

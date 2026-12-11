@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeNetBalances, countPairwiseDebts } from '../../src/services/ledger.js';
+import { computeNetBalances, pairwiseDebts } from '../../src/services/ledger.js';
 
 const asMap = (balances) => Object.fromEntries(balances.map((b) => [b.user, b.netPaise]));
 
@@ -35,13 +35,25 @@ describe('computeNetBalances', () => {
   });
 });
 
-describe('countPairwiseDebts', () => {
-  it('counts one payment per pair with an outstanding balance', () => {
+describe('pairwiseDebts', () => {
+  it('lists one debt per pair with an outstanding balance, pointing from debtor to creditor', () => {
     const debts = [
       { debtor: 'b', creditor: 'a', amountPaise: 100 },
       { debtor: 'c', creditor: 'b', amountPaise: 100 },
     ];
-    expect(countPairwiseDebts(debts, [])).toBe(2);
+    expect(pairwiseDebts(debts, [])).toEqual([
+      { from: 'b', to: 'a', amountPaise: 100 },
+      { from: 'c', to: 'b', amountPaise: 100 },
+    ]);
+  });
+
+  it('keeps what is left of a partly repaid debt, in the right direction', () => {
+    const debts = [
+      { debtor: 'b', creditor: 'a', amountPaise: 100 },
+      { debtor: 'a', creditor: 'b', amountPaise: 30 },
+    ];
+    const settlements = [{ from: 'b', to: 'a', amountPaise: 20 }];
+    expect(pairwiseDebts(debts, settlements)).toEqual([{ from: 'b', to: 'a', amountPaise: 50 }]);
   });
 
   it('nets debts in opposite directions within a pair', () => {
@@ -49,12 +61,12 @@ describe('countPairwiseDebts', () => {
       { debtor: 'b', creditor: 'a', amountPaise: 100 },
       { debtor: 'a', creditor: 'b', amountPaise: 100 },
     ];
-    expect(countPairwiseDebts(debts, [])).toBe(0);
+    expect(pairwiseDebts(debts, [])).toEqual([]);
   });
 
   it('removes a pair once it is settled', () => {
     const debts = [{ debtor: 'b', creditor: 'a', amountPaise: 100 }];
     const settlements = [{ from: 'b', to: 'a', amountPaise: 100 }];
-    expect(countPairwiseDebts(debts, settlements)).toBe(0);
+    expect(pairwiseDebts(debts, settlements)).toEqual([]);
   });
 });

@@ -2,15 +2,17 @@ import { Group } from '../models/Group.js';
 import { Expense } from '../models/Expense.js';
 import { Settlement } from '../models/Settlement.js';
 import { getUserNetByGroup } from './balanceService.js';
+import { SETTLEMENT_STATUS } from '../config/constants.js';
 
 const RECENT_ACTIVITY_LIMIT = 10;
+const PENDING_CONFIRMATIONS_LIMIT = 20;
 
 /** Totals across all of a user's groups, plus their most recent activity. */
 export async function getDashboardSummary(userId) {
   const groups = await Group.find({ 'members.user': userId }).select('_id').lean();
   const groupIds = groups.map((g) => g._id);
 
-  const [netByGroup, expenses, settlements] = await Promise.all([
+  const [netByGroup, expenses, settlements, toConfirm] = await Promise.all([
     getUserNetByGroup(userId, groupIds),
     Expense.find({ group: { $in: groupIds } })
       .sort({ createdAt: -1 })
@@ -24,6 +26,17 @@ export async function getDashboardSummary(userId) {
       .populate('group', 'name')
       .populate('from', 'name')
       .populate('to', 'name')
+      .lean(),
+    // Payments other members say they made to this user, waiting for a yes or no.
+    Settlement.find({
+      group: { $in: groupIds },
+      to: userId,
+      status: SETTLEMENT_STATUS.PENDING,
+    })
+      .sort({ createdAt: -1 })
+      .limit(PENDING_CONFIRMATIONS_LIMIT)
+      .populate('group', 'name')
+      .populate('from', 'name')
       .lean(),
   ]);
 
@@ -51,6 +64,7 @@ export async function getDashboardSummary(userId) {
       from: s.from,
       to: s.to,
       amountPaise: s.amountPaise,
+      status: s.status ?? SETTLEMENT_STATUS.CONFIRMED,
       date: s.date,
       createdAt: s.createdAt,
     })),
@@ -62,5 +76,13 @@ export async function getDashboardSummary(userId) {
     totals: { youAreOwedPaise, youOwePaise, netPaise: youAreOwedPaise - youOwePaise },
     groupCount: groupIds.length,
     recentActivity,
+    pendingConfirmations: toConfirm.map((s) => ({
+      _id: s._id,
+      group: s.group,
+      from: s.from,
+      amountPaise: s.amountPaise,
+      note: s.note,
+      date: s.date,
+    })),
   };
 }

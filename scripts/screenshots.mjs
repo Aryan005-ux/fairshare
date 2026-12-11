@@ -91,9 +91,11 @@ async function seed() {
       cookie: payer.cookie,
       body: { paidBy: payer.id, ...body },
     });
-  const payment = (groupId, from, to, amountPaise, note, date) =>
+  // Recorded by `recorder`: the payer's own record waits for the receiver to confirm it,
+  // the receiver's record counts straight away.
+  const payment = (groupId, from, to, amountPaise, note, date, recorder = from) =>
     call('POST', `/groups/${groupId}/settlements`, {
-      cookie: from.cookie,
+      cookie: recorder.cookie,
       body: { from: from.id, to: to.id, amountPaise, note, date },
     });
   const each = (...members) => members.map((m) => ({ user: m.id }));
@@ -149,6 +151,30 @@ async function seed() {
     category: 'groceries',
     date: '2026-12-07',
   });
+  // A restaurant bill split item by item, with 5% GST and 10% service on ₹4,700 of food.
+  await expense(goa, dev, {
+    description: 'Dinner at Thalassa',
+    amountPaise: 540_500,
+    splitType: 'itemized',
+    items: [
+      {
+        name: 'Mezze platter',
+        amountPaise: 180_000,
+        sharedBy: [asha.id, bilal.id, chitra.id, dev.id],
+      },
+      { name: 'Grilled prawns', amountPaise: 140_000, sharedBy: [asha.id, bilal.id] },
+      { name: 'Lamb souvlaki', amountPaise: 90_000, sharedBy: [dev.id] },
+      { name: 'Mocktails', amountPaise: 60_000, sharedBy: [chitra.id, dev.id] },
+    ],
+    taxPaise: 23_500,
+    servicePaise: 47_000,
+    category: 'food',
+    date: '2026-12-08',
+  });
+  // Asha got ₹1,000 cash from Chitra and recorded it herself, so it counts at once.
+  await payment(goa, chitra, asha, 100_000, 'Cash', '2026-12-09', asha);
+  // Chitra says she paid Asha the rest by GPay: it waits for Asha to confirm.
+  await payment(goa, chitra, asha, 122_750, 'GPay', '2026-12-10');
 
   // Flatmates: rent, a bill, and a partial payment back.
   const flat = await group(chitra, { name: 'Flat 4B', description: 'Rent and bills' }, [asha]);
@@ -168,7 +194,7 @@ async function seed() {
     category: 'utilities',
     date: '2026-12-03',
   });
-  await payment(flat, asha, chitra, 1_000_000, 'GPay', '2026-12-04');
+  await payment(flat, asha, chitra, 1_000_000, 'GPay', '2026-12-04', chitra);
 
   return { people, goa };
 }
@@ -339,28 +365,46 @@ async function main() {
     await shot('01-login');
 
     await logIn(people.asha);
-    await waitFor(`__fs.has('Flat 4B') && __fs.has('Recent activity')`);
+    await waitFor(`__fs.has('Flat 4B') && __fs.has('waiting for your confirmation')`);
     await shot('02-dashboard');
 
-    await open(group, 'Dinner at the beach shack');
+    await open(group, 'Dinner at Thalassa');
     await shot('03-expenses');
 
+    // An itemised bill: chai for two, pakoras for everyone, 5% GST.
+    const toggle = (item, person) =>
+      `[...document.querySelector('[aria-label="Who had ${item}"]').querySelectorAll('button')]
+        .find((b) => b.textContent.endsWith(${JSON.stringify(person)})).click()`;
     await evaluate(`__fs.click('Add expense')`);
     await waitFor(`!!document.querySelector('[role=dialog]')`);
-    await evaluate(`__fs.type('Description', 'Scuba diving');
-      __fs.type('Amount (₹)', '6000');
-      __fs.click('Shares');`);
-    await waitFor(`!!__fs.field('Dev Mehta shares')`);
-    await evaluate(`__fs.type('Asha Rao shares', '2'); __fs.type('Bilal Khan shares', '1');
-      __fs.type('Chitra Iyer shares', '1'); __fs.type('Dev Mehta shares', '2');`);
-    await waitFor(`__fs.has('₹2,000.00')`);
-    await shot('04-add-expense-shares');
+    await evaluate(`__fs.type('Description', 'Chai and pakoras'); __fs.click('Itemised bill');`);
+    await waitFor(`!!__fs.field('Item 1 name')`);
+    await evaluate(`__fs.type('Item 1 name', 'Onion pakoras'); __fs.type('Item 1 price', '360');
+      __fs.click('Add item');`);
+    await waitFor(`!!__fs.field('Item 2 name')`);
+    await evaluate(`__fs.type('Item 2 name', 'Masala chai'); __fs.type('Item 2 price', '160');`);
+    await waitFor(`!!document.querySelector('[aria-label="Who had Masala chai"]')`);
+    await evaluate(
+      `[...document.querySelector('[aria-label="Who had Masala chai"]').querySelectorAll('button')]
+        .find((b) => b.textContent === 'Clear').click()`,
+    );
+    await evaluate(`${toggle('Masala chai', 'You')}; ${toggle('Masala chai', 'Bilal')};`);
+    await evaluate(`document.querySelector('[aria-label="GST: 5% of the items"]').click()`);
+    await waitFor(`__fs.has('2 items split between 4 people')`);
+    await evaluate(`document.querySelector('[role=dialog] .overflow-y-auto').scrollTop = 1e6`);
+    await shot('04-itemised-bill');
 
     await open(`${group}/balances`, 'Suggested payments');
     await shot('05-balances');
 
-    await open(`${group}/members`, 'UPI ready');
-    await shot('06-members');
+    // The Settle map, after its tangle has collapsed into the plan.
+    await evaluate(`const map = document.getElementById('settle-map-heading');
+      window.scrollTo(0, map.getBoundingClientRect().top + window.scrollY - 84);`);
+    await sleep(3500);
+    await shot('06-settle-map');
+
+    await open(`${group}/settlements`, 'Awaiting confirmation');
+    await shot('08-payments');
 
     await logIn(people.bilal);
     await open(`${group}/balances`, 'Suggested payments');
@@ -369,7 +413,7 @@ async function main() {
     await shot('07-settle-up-upi');
 
     await open(`${group}/balances`, 'Suggested payments', MOBILE);
-    await shot('08-mobile-balances');
+    await shot('09-mobile-balances');
 
     console.log(`Saved ${shots.length} screenshots to docs/screenshots/: ${shots.join(', ')}`);
   } finally {

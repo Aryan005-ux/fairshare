@@ -148,3 +148,97 @@ describe('ExpenseFormModal split preview', () => {
     expect(onClose).toHaveBeenCalled();
   });
 });
+
+describe('ExpenseFormModal itemised bill', () => {
+  const billStatus = () =>
+    within(screen.getByRole('group', { name: 'Items on the bill' })).getByRole('status');
+
+  it('splits a bill item by item, spreads GST by what each person had, and sends the lines', async () => {
+    const { user } = renderForm();
+    await user.type(screen.getByLabelText('Description'), 'Cafe dinner');
+    await user.click(screen.getByRole('radio', { name: 'Itemised bill' }));
+
+    // Pizza for Asha and Bilal (everyone is ticked to start, so untick Chitra).
+    await user.type(screen.getByLabelText('Item 1 name'), 'Pizza');
+    await user.type(screen.getByLabelText('Item 1 price'), '600');
+    await user.click(
+      within(screen.getByRole('group', { name: 'Who had Pizza' })).getByRole('button', {
+        name: 'Chitra',
+      }),
+    );
+    // Salad just for Chitra.
+    await user.click(screen.getByRole('button', { name: 'Add item' }));
+    await user.type(screen.getByLabelText('Item 2 name'), 'Salad');
+    await user.type(screen.getByLabelText('Item 2 price'), '600');
+    const salad = within(screen.getByRole('group', { name: 'Who had Salad' }));
+    await user.click(salad.getByRole('button', { name: 'Clear' }));
+    await user.click(salad.getByRole('button', { name: 'Chitra' }));
+    // 5% GST on ₹1,200 of food.
+    await user.click(screen.getByRole('button', { name: 'GST: 5% of the items' }));
+
+    expect(screen.getByLabelText('GST')).toHaveValue('60.00');
+    expect(screen.getByTestId('bill-total')).toHaveTextContent('₹1,260.00');
+    expect(shareOf('You')).toHaveTextContent('₹315.00');
+    expect(shareOf('Bilal')).toHaveTextContent('₹315.00');
+    expect(shareOf('Chitra')).toHaveTextContent('₹630.00');
+    expect(billStatus()).toHaveTextContent('2 items split between 3 people');
+
+    await user.click(screen.getByRole('button', { name: 'Add expense' }));
+
+    expect(expensesApi.create).toHaveBeenCalledWith('g1', {
+      description: 'Cafe dinner',
+      amountPaise: 126_000,
+      paidBy: 'a1',
+      splitType: 'itemized',
+      items: [
+        { name: 'Pizza', amountPaise: 60_000, sharedBy: ['a1', 'b2'] },
+        { name: 'Salad', amountPaise: 60_000, sharedBy: ['c3'] },
+      ],
+      taxPaise: 6_000,
+      servicePaise: 0,
+      category: 'other',
+      date: expect.any(String),
+    });
+  });
+
+  it("says what's missing and blocks saving until the bill is complete", async () => {
+    const { user } = renderForm();
+    await user.click(screen.getByRole('radio', { name: 'Itemised bill' }));
+    await user.type(screen.getByLabelText('Item 1 name'), 'Chai');
+
+    expect(billStatus()).toHaveTextContent('Enter a price for "Chai"');
+    expect(screen.getByRole('button', { name: 'Add expense' })).toBeDisabled();
+
+    await user.type(screen.getByLabelText('Item 1 price'), '40');
+    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(billStatus()).toHaveTextContent('Choose who had "Chai"');
+  });
+
+  it('reopens a saved bill with its items, sharers, GST and service charge', () => {
+    renderForm({
+      expense: {
+        _id: 'e7',
+        description: 'Cafe dinner',
+        amountPaise: 138_000,
+        paidBy: { _id: 'a1', name: 'Asha Rao' },
+        splitType: 'itemized',
+        splits: [],
+        items: [
+          { name: 'Pizza', amountPaise: 60_000, sharedBy: ['a1', 'b2'] },
+          { name: 'Beer', amountPaise: 60_000, sharedBy: ['a1'] },
+        ],
+        taxPaise: 6_000,
+        servicePaise: 12_000,
+        category: 'food',
+        date: '2026-12-05T00:00:00.000Z',
+      },
+    });
+
+    expect(screen.getByLabelText('Item 2 name')).toHaveValue('Beer');
+    expect(screen.getByLabelText('Service charge')).toHaveValue('120.00');
+    expect(screen.getByTestId('bill-total')).toHaveTextContent('₹1,380.00');
+    // Asha had half the pizza and all the beer: ₹900 of ₹1,200, so 75% of the ₹180 extras.
+    expect(shareOf('You')).toHaveTextContent('₹1,035.00');
+    expect(shareOf('Bilal')).toHaveTextContent('₹345.00');
+  });
+});

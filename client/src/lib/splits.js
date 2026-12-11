@@ -13,19 +13,28 @@ export const SPLIT_TYPE_OPTIONS = [
   { value: 'exact', label: 'Exact amounts' },
   { value: 'percentage', label: 'Percentages' },
   { value: 'shares', label: 'Shares' },
+  { value: 'itemized', label: 'Itemised bill' },
 ];
 
 const TOTAL_BASIS_POINTS = 10_000;
 const MAX_SHARES = 1_000;
 
-/** Same algorithm as server/src/services/splitCalculator.js. */
+/** Same algorithm as server/src/services/splitCalculator.js, including its BigInt fallback. */
 export function allocateProportionally(amount, weights, tieBreakKeys) {
   const totalWeight = weights.reduce((sum, w) => sum + w, 0);
-  const parts = weights.map((weight, index) => ({
-    index,
-    base: Math.floor((amount * weight) / totalWeight),
-    remainder: (amount * weight) % totalWeight,
-  }));
+  const exactInNumbers = amount * totalWeight <= Number.MAX_SAFE_INTEGER;
+  const parts = weights.map((weight, index) => {
+    if (exactInNumbers) {
+      return {
+        index,
+        base: Math.floor((amount * weight) / totalWeight),
+        remainder: (amount * weight) % totalWeight,
+      };
+    }
+    const scaled = BigInt(amount) * BigInt(weight);
+    const total = BigInt(totalWeight);
+    return { index, base: Number(scaled / total), remainder: Number(scaled % total) };
+  });
 
   let leftover = amount - parts.reduce((sum, p) => sum + p.base, 0);
   const byLargestRemainder = [...parts].sort(
@@ -140,5 +149,105 @@ export function computeSplit({ amountPaise, splitType, rows }) {
   if (splitType === 'shares') {
     result.status = `${values.reduce((sum, v) => sum + v, 0)} shares in total`;
   }
+  return result;
+}
+
+/** An optional rupee field (tax, service): blank means zero. Returns paise or null if invalid. */
+const optionalPaise = (raw) => (String(raw ?? '').trim() === '' ? 0 : rupeesToPaise(raw));
+
+/**
+ * Live preview of an itemised bill, mirroring calculateItemizedSplits on the server: each item
+ * split equally among who had it, then tax and service in proportion to each person's subtotal.
+ *
+ * @param {object} input
+ * @param {{ name: string, amount: string, sharedBy: string[] }[]} input.items  as typed
+ * @param {string} input.tax      GST in rupees, may be blank
+ * @param {string} input.service  service charge in rupees, may be blank
+ * @returns {{
+ *   amounts: Record<string, number>,    each person's total share in paise
+ *   subtotals: Record<string, number>,  each person's items before tax and service
+ *   itemsPaise: number, taxPaise: number, servicePaise: number, totalPaise: number,
+ *   payload: { items: object[], taxPaise: number, servicePaise: number } | null,
+ *   error: string | null,
+ *   status: string | null
+ * }}
+ */
+export function computeItemizedSplit({ items, tax, service }) {
+  const result = {
+    amounts: {},
+    subtotals: {},
+    itemsPaise: 0,
+    taxPaise: 0,
+    servicePaise: 0,
+    totalPaise: 0,
+    payload: null,
+    error: null,
+    status: null,
+  };
+
+  const parsed = items.map((item) => ({
+    name: item.name.trim(),
+    amountPaise: rupeesToPaise(item.amount),
+    sharedBy: item.sharedBy,
+  }));
+  const taxPaise = optionalPaise(tax);
+  const servicePaise = optionalPaise(service);
+  const validPrices = parsed.filter((item) => item.amountPaise > 0);
+  result.itemsPaise = validPrices.reduce((sum, item) => sum + item.amountPaise, 0);
+  result.taxPaise = taxPaise ?? 0;
+  result.servicePaise = servicePaise ?? 0;
+  result.totalPaise = result.itemsPaise + result.taxPaise + result.servicePaise;
+
+  if (parsed.length === 0) {
+    result.error = 'Add at least one item from the bill';
+    return result;
+  }
+  const unpriced = parsed.findIndex((item) => !(item.amountPaise > 0));
+  if (unpriced !== -1) {
+    result.error = `Enter a price for ${parsed[unpriced].name ? `"${parsed[unpriced].name}"` : `item ${unpriced + 1}`}`;
+    return result;
+  }
+  const unnamed = parsed.findIndex((item) => !item.name);
+  if (unnamed !== -1) {
+    result.error = `Give item ${unnamed + 1} a name`;
+    return result;
+  }
+  const unshared = parsed.find((item) => item.sharedBy.length === 0);
+  if (unshared) {
+    result.error = `Choose who had "${unshared.name}"`;
+    return result;
+  }
+  if (taxPaise === null || servicePaise === null) {
+    result.error = 'Use a number like 45 or 45.50 for tax and service';
+    return result;
+  }
+  if (result.totalPaise > 1_000_000_000) {
+    result.error = 'The bill is more than ₹1 crore';
+    return result;
+  }
+
+  for (const item of parsed) {
+    const ids = [...item.sharedBy].sort();
+    const parts = allocateProportionally(
+      item.amountPaise,
+      ids.map(() => 1),
+      ids,
+    );
+    ids.forEach((id, i) => (result.subtotals[id] = (result.subtotals[id] ?? 0) + parts[i]));
+  }
+  const users = Object.keys(result.subtotals).sort();
+  const extras = taxPaise + servicePaise;
+  const extraShares =
+    extras > 0
+      ? allocateProportionally(
+          extras,
+          users.map((id) => result.subtotals[id]),
+          users,
+        )
+      : users.map(() => 0);
+  users.forEach((id, i) => (result.amounts[id] = result.subtotals[id] + extraShares[i]));
+
+  result.payload = { items: parsed, taxPaise, servicePaise };
+  result.status = `${parsed.length} ${parsed.length === 1 ? 'item' : 'items'} split between ${users.length} ${users.length === 1 ? 'person' : 'people'}`;
   return result;
 }

@@ -18,7 +18,11 @@ export function Avatar({ name = '?', size = 'md' }) {
     .map((part) => part[0].toUpperCase())
     .join('');
   const hash = [...name].reduce((sum, char) => sum + char.charCodeAt(0), 0);
-  const sizeClass = size === 'sm' ? 'h-7 w-7 text-xs' : 'h-9 w-9 text-sm';
+  const sizeClass = {
+    xs: 'h-5 w-5 text-[9px]',
+    sm: 'h-7 w-7 text-xs',
+    md: 'h-9 w-9 text-sm',
+  }[size];
   return (
     <span
       aria-hidden="true"
@@ -36,6 +40,8 @@ export function Badge({ children, tone = 'slate' }) {
     slate: 'bg-slate-100 text-slate-700',
     brand: 'bg-brand-50 text-brand-700 ring-1 ring-brand-100',
     amber: 'bg-amber-50 text-amber-700 ring-1 ring-amber-100',
+    green: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100',
+    red: 'bg-red-50 text-red-700 ring-1 ring-red-100',
   };
   return (
     <span
@@ -48,7 +54,7 @@ export function Badge({ children, tone = 'slate' }) {
 
 export function Card({ className = '', children }) {
   return (
-    <div className={`rounded-xl border border-slate-200 bg-white shadow-sm ${className}`}>
+    <div className={`rounded-2xl border border-slate-200/80 bg-white shadow-card ${className}`}>
       {children}
     </div>
   );

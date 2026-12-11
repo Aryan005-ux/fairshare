@@ -29,3 +29,13 @@ export function useDeleteSettlement(groupId) {
     onSuccess: invalidate,
   });
 }
+
+/** The receiver confirms or rejects a pending payment. Takes the group per call (dashboard). */
+export function useRespondToSettlement() {
+  const invalidate = useInvalidateGroupData();
+  return useMutation({
+    mutationFn: ({ groupId, settlementId, status }) =>
+      settlementsApi.respond(groupId, settlementId, status),
+    onSuccess: invalidate,
+  });
+}

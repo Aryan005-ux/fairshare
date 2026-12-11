@@ -45,7 +45,9 @@ echo "suggested:    $(req GET "/groups/$G_ID/balances" b | json '[(p["from"]["na
 
 OWED=$(req GET "/groups/$G_ID/balances" b | json 'd["data"]["suggestedPayments"][0]["amountPaise"]')
 SETTLEMENT="{\"from\":\"$B_ID\",\"to\":\"$A_ID\",\"amountPaise\":$OWED}"
-echo "settle:       $(req POST "/groups/$G_ID/settlements" b "$SETTLEMENT" | json 'd["data"]["settlement"]["amountPaise"]') paise"
+S_ID=$(req POST "/groups/$G_ID/settlements" b "$SETTLEMENT" | json 'd["data"]["settlement"]["_id"]')
+echo "settle (B):   pending, balances $(req GET "/groups/$G_ID/balances" a | json '[b["netPaise"] for b in d["data"]["balances"]]') until A confirms"
+echo "confirm (A):  $(req PATCH "/groups/$G_ID/settlements/$S_ID" a '{"status":"confirmed"}' | json 'd["data"]["settlement"]["status"]')"
 echo "after settle: $(req GET "/groups/$G_ID/balances" a | json '[b["netPaise"] for b in d["data"]["balances"]]')"
 echo "dashboard A:  $(req GET /dashboard/summary a | json 'd["data"]["totals"]')"
 

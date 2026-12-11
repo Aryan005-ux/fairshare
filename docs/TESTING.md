@@ -1,6 +1,6 @@
-# Testing (Phase 8)
+# Testing
 
-How FairShare is tested, what the tests prove, and what they don't. Every number here is from a real run on 11 Dec 2026 (macOS, Node 26.15).
+How FairShare is tested, what the tests prove, and what they don't. Phase 8 set this up. The numbers below were updated from real runs on 11 Dec 2026 (macOS, Node 26.15), after verified payments, the exact fewest-payments algorithm and itemised bills were added: **228 server tests and 107 client tests, all passing**.
 
 ## Running the tests
 
@@ -50,26 +50,39 @@ Hand-picked examples only cover the cases someone thought of. For the money logi
 
 `client/src/lib/splits.parity.test.js` imports the server's real `calculateSplits` and checks it against the client's preview on 900 random expenses. Every amount must be identical. This guarantees that what the user sees before saving is what gets saved.
 
+## Tests for the newer features
+
+| Feature                 | What the tests prove                                                                                                                                                                                                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fewest payments (exact) | `debtSimplifier.test.js` compares the plan with a brute-force backtracking search on 400 random groups: never more payments than the true minimum. Also the classic case where greedy needs 5 payments and FairShare 4, independent pairs, and 16 people solved exactly in well under a second |
+| Verified payments       | Payer-recorded payments start `pending` and don't move balances; receiver-recorded ones count at once; only the receiver can confirm or reject; answering twice gives 409; a member with a pending payment can't be removed                                                                    |
+| Itemised bills          | Hand-checked restaurant bills, rounding, a bill near ₹1 crore (BigInt path), every validation error, editing back to an equal split, and 300 random bills whose shares must add up to the total. The client preview is checked against the server on random itemised bills too                 |
+| Settle map, screens     | The map's two views, the auto-collapse animation and the reduced-motion setting; the QR code, confirm/reject buttons and pending states on the group tabs and dashboard                                                                                                                        |
+
 ## Checking that the tests can fail
 
 A passing test only means something if it would fail when the code is wrong. I broke the code on purpose, ran the tests, and restored the code from git:
 
-| Deliberate bug                                                   | Result                              |
-| ---------------------------------------------------------------- | ----------------------------------- |
-| Leftover paise never handed out (`part.base += 1` → `+= 0`)      | 5 invariant tests failed            |
-| Debt simplifier pays the larger amount (`Math.min` → `Math.max`) | 10 invariant tests failed           |
-| Client breaks rounding ties in the opposite order to the server  | All 3 parity tests failed           |
-| Edit/delete buttons shown to every member                        | Expenses tab permission test failed |
-| UPI "Open app" link offered to the person receiving the money    | Settle-up test failed               |
+| Deliberate bug                                                   | Result                                   |
+| ---------------------------------------------------------------- | ---------------------------------------- |
+| Leftover paise never handed out (`part.base += 1` → `+= 0`)      | 5 invariant tests failed                 |
+| Debt simplifier pays the larger amount (`Math.min` → `Math.max`) | 10 invariant tests failed                |
+| Client breaks rounding ties in the opposite order to the server  | All 3 parity tests failed                |
+| Edit/delete buttons shown to every member                        | Expenses tab permission test failed      |
+| UPI "Open app" link offered to the person receiving the money    | Settle-up test failed                    |
+| Cluster search skipped, so only the greedy method runs           | 3 tests failed (incl. brute-force check) |
+| GST and service split equally instead of by what each person had | 4 tests failed                           |
+| Pending and rejected payments counted in balances                | 2 tests failed                           |
+| Anyone in the group can confirm a payment, not just the receiver | 1 test failed                            |
 
-This was done by hand for the riskiest logic. It wasn't a full mutation-testing run (e.g. Stryker).
+The last four were run on 11 Dec 2026 against the new code (the file was backed up, broken, tested and restored, then the full suite passed again). This was done by hand for the riskiest logic. It wasn't a full mutation-testing run (e.g. Stryker).
 
 ## Coverage
 
-| Suite  | Lines (before → after Phase 8) | Statements | Branches | Functions |
-| ------ | ------------------------------ | ---------- | -------- | --------- |
-| Server | 95.8% → **98.8%**              | 98.1%      | 92.8%    | 98.3%     |
-| Client | 50.8% → **86.7%**              | 86.1%      | 81.9%    | 81.3%     |
+| Suite  | Lines (before → after Phase 8 → now) | Statements | Branches | Functions |
+| ------ | ------------------------------------ | ---------- | -------- | --------- |
+| Server | 95.8% → 98.8% → **98.5%** now        | 97.8%      | 91.6%    | 98.1%     |
+| Client | 50.8% → 86.7% → **88.2%** now        | 87.7%      | 84.1%    | 84.6%     |
 
 Coverage shows which code ran, not that it was checked, so the invariant and mutation checks above matter more than the percentage. What's still uncovered:
 
@@ -93,7 +106,7 @@ It needs no secrets. The MongoDB test binary is cached between runs.
 | Gap                                        | Why / mitigation                                                                                                                                    |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Real-browser end-to-end tests (Playwright) | Not set up within the time limit. Covered by the scripted API smoke test and manual browser checks against Atlas ([INTEGRATION.md](INTEGRATION.md)) |
-| UPI link opening a real UPI app            | Link format is unit tested; it hasn't been tried on a phone                                                                                         |
+| UPI link or QR code opening a real UPI app | Link format is unit tested and the QR encodes it; not tried with a real UPI app                                                                     |
 | Two people editing the same group at once  | Each request is checked against current data, but there's no test of simultaneous writes                                                            |
 | Load and performance                       | Not tested; latency was measured by hand in Phase 7                                                                                                 |
 | Automated accessibility audit (axe)        | Partly covered by role/label queries; no full audit                                                                                                 |
