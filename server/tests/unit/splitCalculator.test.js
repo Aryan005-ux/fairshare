@@ -236,8 +236,63 @@ describe('itemized bills', () => {
       { items: [{ name: 'Tea', amountPaise: 50, sharedBy: ['a'] }], taxPaise: -1 },
       'Tax must be zero',
     ],
+    // Edge cases suggested by Code0 (docs/CODE0_LOG.md, Activity 2).
+    [{ items: [{ name: 'Tea', amountPaise: -50, sharedBy: ['a'] }] }, '"Tea" needs a price'],
+    [{ items: [{ name: 'Tea', amountPaise: 10.5, sharedBy: ['a'] }] }, '"Tea" needs a price'],
+    [{ items: [{ name: 'Tea', sharedBy: ['a'] }] }, '"Tea" needs a price'],
+    [
+      { items: [{ name: 'Tea', amountPaise: 50, sharedBy: ['a'] }], taxPaise: 10.5 },
+      'Tax must be zero',
+    ],
+    [
+      { items: [{ name: 'Tea', amountPaise: 50, sharedBy: ['a'] }], taxPaise: null },
+      'Tax must be zero',
+    ],
+    [
+      { items: [{ name: 'Tea', amountPaise: 50, sharedBy: ['a'] }], servicePaise: -1 },
+      'Service charge must be zero',
+    ],
+    [{ items: [{ name: 'Tea', amountPaise: 50, sharedBy: null }] }, 'Choose who shared "Tea"'],
+    [{ items: [{ name: 'Tea', amountPaise: 50 }] }, 'Choose who shared "Tea"'],
+    // Code0 expected this message here; the function used to crash with a TypeError instead.
+    [{ items: [{ name: 'Tea', amountPaise: 50, sharedBy: 'a' }] }, 'Choose who shared "Tea"'],
   ])('rejects invalid bills (%#)', (bill, message) => {
     expect(() => calculateSplits(50, 'itemized', undefined, bill)).toThrow(message);
+  });
+
+  it('rejects a missing bill with a clear message', () => {
+    expect(() => calculateSplits(50, 'itemized', undefined, undefined)).toThrow(
+      'Add at least one item from the bill',
+    );
+    expect(() => calculateSplits(50, 'itemized', undefined, null)).toThrow(
+      'Add at least one item from the bill',
+    );
+  });
+
+  it('adds up each person across items, with no tax or service, sorted by user id', () => {
+    // ₹1.00 then ₹1.01 between b and a: the odd paisa of the second goes to a (tie-break).
+    const splits = calculateSplits(201, 'itemized', undefined, {
+      items: [
+        { name: 'A', amountPaise: 100, sharedBy: ['b', 'a'] },
+        { name: 'B', amountPaise: 101, sharedBy: ['b', 'a'] },
+      ],
+      taxPaise: 0,
+      servicePaise: 0,
+    });
+    expect(splits).toEqual([
+      { user: 'a', amountPaise: 101, value: 101 },
+      { user: 'b', amountPaise: 100, value: 100 },
+    ]);
+  });
+
+  it('treats ids as strings and ignores the participants list', () => {
+    const bill = { items: [{ name: 'X', amountPaise: 100, sharedBy: [1, 2] }] };
+    const expected = [
+      { user: '1', amountPaise: 50, value: 50 },
+      { user: '2', amountPaise: 50, value: 50 },
+    ];
+    expect(calculateSplits(100, 'itemized', undefined, bill)).toEqual(expected);
+    expect(calculateSplits(100, 'itemized', [{ user: 'z' }], bill)).toEqual(expected);
   });
 
   it('always adds up, and spreads tax within a paisa of each exact share, on random bills', () => {

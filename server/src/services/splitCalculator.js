@@ -86,7 +86,8 @@ export function calculateItemizedSplits(amountPaise, { items, taxPaise = 0, serv
     if (!Number.isInteger(item.amountPaise) || item.amountPaise <= 0) {
       throw ApiError.badRequest(`"${item.name}" needs a price above zero`);
     }
-    const ids = item.sharedBy?.map(String) ?? [];
+    // Not a list (e.g. a single id string) is treated like nobody chosen, not a crash.
+    const ids = Array.isArray(item.sharedBy) ? item.sharedBy.map(String) : [];
     if (ids.length === 0) throw ApiError.badRequest(`Choose who shared "${item.name}"`);
     if (new Set(ids).size !== ids.length) {
       throw ApiError.badRequest(`Each person can appear only once on "${item.name}"`);

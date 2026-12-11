@@ -1,6 +1,6 @@
 # Testing
 
-How FairShare is tested, what the tests prove, and what they don't. Phase 8 set this up. The numbers below were updated from real runs on 11 Dec 2026 (macOS, Node 26.15), after verified payments, the exact fewest-payments algorithm and itemised bills were added: **230 server tests and 111 client tests, all passing**.
+How FairShare is tested, what the tests prove, and what they don't. Phase 8 set this up. The numbers below were updated from real runs on 12 Dec 2026 (macOS, Node 26.15), after verified payments, the exact fewest-payments algorithm, itemised bills and the fixes from the Code0 review ([CODE0_LOG.md](CODE0_LOG.md)) were added: **245 server tests and 112 client tests, all passing**.
 
 ## Running the tests
 
@@ -81,8 +81,8 @@ The last four were run on 11 Dec 2026 against the new code (the file was backed 
 
 | Suite  | Lines (before → after Phase 8 → now) | Statements | Branches | Functions |
 | ------ | ------------------------------------ | ---------- | -------- | --------- |
-| Server | 95.8% → 98.8% → **98.5%** now        | 97.8%      | 91.6%    | 98.1%     |
-| Client | 50.8% → 86.7% → **88.2%** now        | 87.7%      | 84.1%    | 84.6%     |
+| Server | 95.8% → 98.8% → **98.8%** now        | 98.1%      | 92.8%    | 99.1%     |
+| Client | 50.8% → 86.7% → **89.0%** now        | 88.5%      | 85.7%    | 86.2%     |
 
 Coverage shows which code ran, not that it was checked, so the invariant and mutation checks above matter more than the percentage. What's still uncovered:
 

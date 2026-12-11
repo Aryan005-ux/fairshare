@@ -298,14 +298,20 @@ describe('payment confirmation', () => {
   });
 
   it('applies exactly one answer when confirm and reject arrive together', async () => {
-    const settlement = await payerRecords();
+    // Checked under load after Code0 claimed both answers could apply (CODE0_LOG.md,
+    // Activity 3): the filtered findOneAndUpdate is atomic, so only one ever matches.
+    for (let round = 0; round < 30; round += 1) {
+      const settlement = await payerRecords(1_000 + round);
+      const answers = Array.from({ length: 10 }, (_, i) => (i % 2 ? 'rejected' : 'confirmed'));
 
-    const results = await Promise.all([
-      respond(A, settlement._id, 'confirmed'),
-      respond(A, settlement._id, 'rejected'),
-    ]);
+      const results = await Promise.all(answers.map((a) => respond(A, settlement._id, a)));
 
-    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      const winners = results.filter((r) => r.status === 200);
+      expect(winners).toHaveLength(1);
+      expect(results.filter((r) => r.status === 409)).toHaveLength(9);
+      const stored = await Settlement.findById(settlement._id).lean();
+      expect(stored.status).toBe(winners[0].body.data.settlement.status);
+    }
   });
 
   it('rejects an unknown status and an unknown payment', async () => {

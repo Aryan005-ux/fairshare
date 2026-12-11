@@ -64,10 +64,14 @@ export async function createSettlement(group, actorId, { from, to, amountPaise, 
  * responses sent at once can't both apply.
  */
 export async function respondToSettlement(group, actorId, settlementId, status) {
+  // The route validates this too; checked here as well so no caller can store any other value.
+  if (status !== SETTLEMENT_STATUS.CONFIRMED && status !== SETTLEMENT_STATUS.REJECTED) {
+    throw ApiError.badRequest('A payment can only be confirmed or rejected');
+  }
   const updated = await Settlement.findOneAndUpdate(
     { _id: settlementId, group: group._id, to: actorId, status: SETTLEMENT_STATUS.PENDING },
     { $set: { status, respondedAt: new Date() } },
-    { returnDocument: 'after' },
+    { returnDocument: 'after', runValidators: true },
   );
 
   if (!updated) {

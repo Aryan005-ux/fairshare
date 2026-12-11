@@ -148,6 +148,28 @@ describe('Balances tab', () => {
     await waitFor(() => expect(groupsApi.balances).toHaveBeenCalledTimes(2));
   });
 
+  it('notes a payment made through the UPI app, and copies the UPI ID', async () => {
+    const user = userEvent.setup();
+    openGroup('/balances');
+
+    await user.click(await screen.findByRole('button', { name: 'Pay via UPI' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'You → Bilal Khan' }));
+
+    await user.click(dialog.getByRole('button', { name: 'bilal@okaxis' }));
+    expect(await navigator.clipboard.readText()).toBe('bilal@okaxis');
+    expect(await screen.findByText('UPI ID copied')).toBeInTheDocument();
+
+    // Opening the UPI app fills an empty note, but never replaces one the user typed.
+    const upiLink = dialog.getByRole('link', { name: 'Open UPI app' });
+    upiLink.addEventListener('click', (event) => event.preventDefault()); // jsdom can't open upi://
+    await user.click(upiLink);
+    expect(dialog.getByLabelText('Note (optional)')).toHaveValue('UPI');
+    await user.clear(dialog.getByLabelText('Note (optional)'));
+    await user.type(dialog.getByLabelText('Note (optional)'), 'Rent share');
+    await user.click(upiLink);
+    expect(dialog.getByLabelText('Note (optional)')).toHaveValue('Rent share');
+  });
+
   it("offers 'Mark received' to the person being paid, without a UPI link", async () => {
     const user = userEvent.setup();
     openGroup('/balances', { me: bilal, group: groupAsMember });
