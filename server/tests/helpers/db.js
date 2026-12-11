@@ -9,8 +9,23 @@ import { connectDB, disconnectDB } from '../../src/config/db.js';
  */
 let mongoServer;
 
+/**
+ * Each test file starts its own server on a random free port, in parallel. Two files can
+ * pick the same port at the same moment, and the loser fails with "already in use" (seen in
+ * CI). That one error is retried on a fresh random port; anything else fails at once.
+ */
+async function createMemoryServer(attempts = 3) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await MongoMemoryServer.create();
+    } catch (error) {
+      if (attempt >= attempts || !/already in use/i.test(error?.message ?? '')) throw error;
+    }
+  }
+}
+
 export async function startTestDB() {
-  mongoServer = await MongoMemoryServer.create();
+  mongoServer = await createMemoryServer();
   // connectDB also builds indexes, so unique constraints are active before the first test.
   await connectDB(mongoServer.getUri());
 }
