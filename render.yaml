@@ -1,0 +1,32 @@
+# Render Blueprint for the FairShare API (Render dashboard → New → Blueprint → this repo).
+# No secrets live here: Render generates JWT_SECRET itself, and asks for the values marked
+# `sync: false` when the Blueprint is created. See docs/DEPLOYMENT.md.
+services:
+  - type: web
+    name: fairshare-api-sg
+    runtime: node
+    region: singapore # same AWS region as the Atlas cluster (ap-southeast-1)
+    plan: free
+    rootDir: server
+    buildCommand: npm ci # NODE_ENV=production below, so dev dependencies are skipped
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass # deploy a commit only after GitHub Actions passes
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: '26' # CI tests Node 22 and 26
+      # visitor → Vercel → Render's load balancer → app: two proxies add to X-Forwarded-For
+      - key: TRUST_PROXY_HOPS
+        value: '2'
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      # The same value as the Vercel project's ORIGIN_SECRET.
+      - key: ORIGIN_SECRET
+        sync: false
+      # The Vercel URL, e.g. https://fairshare-xyz.vercel.app (no trailing slash).
+      - key: CLIENT_ORIGIN
+        sync: false

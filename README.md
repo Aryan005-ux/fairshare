@@ -135,7 +135,7 @@ flowchart TB
   API --> DB[("MongoDB Atlas<br/>users · groups · expenses · settlements")]
 ```
 
-**Request flow.** The browser always calls the relative path `/api`, so the auth cookie is first-party and no backend URL is built into the bundle. In development Vite's proxy forwards to Express; in production a Vercel rewrite will forward to the API on Render. On the server, every request passes through security middleware and then its route. Group routes run `requireAuth`, then `loadGroupMembership` (load the group and check you're a member, once, for every nested route), then Zod validation. Controllers are thin. Services hold the business rules, and the money logic lives in pure functions (`splitCalculator`, `ledger`, `debtSimplifier`) with no database access, so it can be tested exhaustively. Any thrown error reaches one error handler, which returns the standard error format.
+**Request flow.** The browser always calls the relative path `/api`, so the auth cookie is first-party and no backend URL is built into the bundle. In development Vite's proxy forwards to Express; in production a Vercel rewrite forwards to the API on Render and adds a secret header, so the API can refuse requests that try to bypass Vercel ([DEPLOYMENT.md](docs/DEPLOYMENT.md)). On the server, every request passes through security middleware and then its route. Group routes run `requireAuth`, then `loadGroupMembership` (load the group and check you're a member, once, for every nested route), then Zod validation. Controllers are thin. Services hold the business rules, and the money logic lives in pure functions (`splitCalculator`, `ledger`, `debtSimplifier`) with no database access, so it can be tested exhaustively. Any thrown error reaches one error handler, which returns the standard error format.
 
 **Key decisions**
 
@@ -165,6 +165,7 @@ fairshare/
 │   │   │   └── group/          Expenses, Balances, Payments and Members tabs
 │   │   ├── test/               Test setup, render helpers, API fixtures
 │   │   └── routes.jsx          Route table
+│   ├── vercel.json             Production: /api proxy to Render, SPA fallback, headers
 │   └── vite.config.js          Dev proxy (/api → :4000) and test config
 ├── server/                     Express API
 │   ├── src/
@@ -181,7 +182,8 @@ fairshare/
 │   ├── tests/                  unit/ and integration/ (in-memory MongoDB)
 │   ├── scripts/                In-memory dev server, smoke test, smoke cleanup
 │   └── .env.example            Template for server/.env
-├── docs/                       Bug log, integration, testing, code review, Code0 log, screenshots
+├── docs/                       Deployment, bug log, integration, testing, code review, Code0 log, screenshots
+├── render.yaml                 Render Blueprint for the API (no secrets)
 ├── scripts/screenshots.mjs     Regenerates README screenshots (seed data + headless Chrome)
 └── .github/workflows/ci.yml    CI: format, lint, tests on Node 22 and 26, build
 ```
@@ -350,6 +352,7 @@ Only the server needs configuration. The client has none: it calls `/api` on its
 | `JWT_EXPIRES_IN`   | No       | `7d`                    | Session length: a number followed by `s`, `m`, `h` or `d`                                                    |
 | `CLIENT_ORIGIN`    | No       | `http://localhost:5173` | Origin allowed by CORS                                                                                       |
 | `TRUST_PROXY_HOPS` | No       | `1`                     | Number of proxies in front of the API, so rate limits see real client IPs                                    |
+| `ORIGIN_SECRET`    | No       | unset                   | Production only: shared with the Vercel rewrite; requests without it are refused (at least 32 characters)    |
 
 `server/.env` is gitignored. Never commit real credentials.
 
@@ -403,10 +406,10 @@ npm run lint && npm run format:check
 
 No database or `.env` is needed. Server tests start a real MongoDB engine in memory (the first run downloads it, about 100 MB).
 
-| Suite  | Tests | Line coverage | What's covered                                                                                                                                                                       |
-| ------ | ----- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Server | 182   | 98.7%         | Money logic (including randomized invariant tests), every endpoint over real HTTP, permissions, security (forged tokens, NoSQL injection, mass assignment, rate limits), concurrency |
-| Client | 92    | 87.1%         | Money and split preview, client/server parity on 900 random expenses, every screen through the real router with the API mocked                                                       |
+| Suite  | Tests | Line coverage | What's covered                                                                                                                                                                                      |
+| ------ | ----- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Server | 190   | 98.7%         | Money logic (including randomized invariant tests), every endpoint over real HTTP, permissions, security (forged tokens, NoSQL injection, mass assignment, rate limits, origin secret), concurrency |
+| Client | 92    | 87.1%         | Money and split preview, client/server parity on 900 random expenses, every screen through the real router with the API mocked                                                                      |
 
 [GitHub Actions](https://github.com/Aryan005-ux/fairshare/actions) runs formatting, lint, both suites on Node 22 and Node 26, and the production build on every push.
 
@@ -429,7 +432,7 @@ These are real screenshots of the production build, with demo data entered throu
 
 ## 16. Live demonstration
 
-> **Not deployed yet.** The frontend is planned for Vercel and the API for Render (Singapore, next to the Atlas cluster). The link will be added here once the deployed app has been tested end to end.
+> **Not deployed yet.** The frontend goes on Vercel and the API on Render (Singapore, next to the Atlas cluster); the configuration is in the repo and the steps are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The link will be added here once the deployed app has been tested end to end.
 
 ## 17. Known limitations
 
@@ -481,4 +484,4 @@ AI tools were used throughout this project, alongside conventional engineering p
 
 ---
 
-**Further documentation:** [Bug log](docs/BUG_LOG.md) · [Integration](docs/INTEGRATION.md) · [Testing](docs/TESTING.md) · [Code review](docs/CODE_REVIEW.md) · [Code0 log](docs/CODE0_LOG.md)
+**Further documentation:** [Deployment](docs/DEPLOYMENT.md) · [Bug log](docs/BUG_LOG.md) · [Integration](docs/INTEGRATION.md) · [Testing](docs/TESTING.md) · [Code review](docs/CODE_REVIEW.md) · [Code0 log](docs/CODE0_LOG.md)

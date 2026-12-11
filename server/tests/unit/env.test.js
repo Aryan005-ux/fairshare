@@ -32,6 +32,18 @@ describe('environment validation at startup', () => {
     expect(result.stdout).toContain('loaded');
   });
 
+  it('refuses a short origin secret, so a placeholder value is never deployed', () => {
+    const result = loadEnv({
+      MONGODB_URI: SECRET_URI,
+      JWT_SECRET: 'x'.repeat(32),
+      ORIGIN_SECRET: 'changeme',
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('ORIGIN_SECRET');
+    expect(result.stderr).not.toContain('changeme');
+  });
+
   it('refuses to start without a JWT secret, naming the variable', () => {
     const result = loadEnv({ MONGODB_URI: SECRET_URI });
 

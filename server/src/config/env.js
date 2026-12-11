@@ -21,6 +21,9 @@ const envSchema = z.object({
   // How many proxies sit in front of the app, so req.ip (used by the rate limiters) is the
   // visitor's address rather than a proxy's. 1 = one load balancer (Render on its own).
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
+  // Shared with the frontend's proxy (Vercel), which sends it on every request it forwards.
+  // When set, requests without it are refused. Unset in development and tests.
+  ORIGIN_SECRET: z.string().min(32, 'must be at least 32 characters long').optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import morgan from 'morgan';
 import { env } from './config/env.js';
 import apiRouter from './routes/index.js';
+import { requireOriginSecret } from './middleware/originCheck.js';
 import { notFound } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
@@ -26,6 +27,8 @@ export function createApp() {
   // One line per request: coloured in development, plain in production (method, path, status,
   // size, time; no IPs, cookies or bodies). Off in tests to keep their output readable.
   if (!env.isTest) app.use(morgan(env.isProduction ? 'tiny' : 'dev'));
+  // After the logger, so refused requests still appear in the logs.
+  app.use(requireOriginSecret);
 
   app.use('/api', apiRouter);
 
