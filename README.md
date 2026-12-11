@@ -510,7 +510,11 @@ AI tools were used throughout this project, alongside conventional engineering p
 
 **What using Code0 showed** (details in the next section): it was quick and accurate at explaining code and at listing test cases, and its suggestions led to two real fixes. It was also confidently wrong once: it rated a race condition "critical" that a stress test showed can't happen, and "fixing" it would have added locking code for no reason. Its refactor plan split the component further than was useful. In each case the deciding evidence came from running the code, not from the AI's answer.
 
-<!-- Add your own reflections here: what AI assistance sped up, where it was wrong and you had to correct it, and what you learned. -->
+**My reflections**
+
+- **What AI sped up.** Claude Code wrote most first drafts of the code, tests and documentation, which is how a tested, deployed app with verified payments and UPI fit into 72 hours. My job shifted towards deciding what to build (for example, asking for Pay via UPI in Settle up and a UPI ID at sign-up), reviewing what came back, and asking for proof. Code0 was quickest at explaining code I already had: it walked through the fewest-payments algorithm with correct line references in 12 seconds.
+- **Where it was wrong, and how it was caught.** The clearest case was Code0's "critical" race condition: it sounded convincing, cited line numbers, and was wrong, which only a stress test showed. Its refactor plan would have turned one file into six. The workflow had friction too: I first installed a colour theme that is also called Code0 instead of Frigga's extension, the sign-in didn't return to VS Code at first, and the free model allows 50 requests a day, so each prompt had to be specific and point at the right file.
+- **What I learned.** An AI answer is a claim to test, not a result. Asking an assistant for the evidence (a failing test, a measurement, a stress test) instead of a yes/no answer was what made its help trustworthy. Ground rules set at the start also mattered: no invented results, no secrets in chat or in the repo, and my approval before every commit and push. Finally, using AI didn't remove the need to understand the code: I have to be able to explain every part of it myself, so I treat the docs in this repository as my study notes too.
 
 ## 20. Code0 development activities
 
