@@ -112,6 +112,22 @@ Tested on 11 Dec 2026 against `https://fairshare-seven-blue.vercel.app` (fronten
 
 Problems found by these checks and fixed: the production connection string named no database, so the app used `test` (BUG-009); the proxy hop count was wrong (CR-14); a fake single `X-Forwarded-For` address still reaches the API through Vercel (CR-15, mitigated by the per-account limit).
 
+### Release 2: verified payments, fewest payments, itemised bills (11 Dec 2026)
+
+Commit `1b0c184` was pushed to `main` at 20:47 IST. Every check below was run against the live site after the deploy.
+
+| Check                        | How                                                                                  | Result                                                                                                                            |
+| ---------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| CI                           | [Run 48811777901](https://github.com/Aryan005-ux/fairshare/actions/runs/48811777901) | All 5 jobs passed: 228 server and 107 client tests on Node 22 and Node 26, format, lint, build                                    |
+| Frontend deployed            | New `index-*.js` bundle served by Vercel                                             | Contains the new features (UPI QR, Settle map, itemised bill)                                                                     |
+| API deployed after CI        | `GET /api/health` via Vercel                                                         | `uptimeSeconds: 24` right after CI finished, so Render restarted only once checks passed                                          |
+| Smoke test with confirmation | `scripts/smoke-test.sh` through Vercel                                               | B's payment was `pending` and balances stayed `[50000, -50000]` until A confirmed; then `[0, 0]`. All permission checks as before |
+| Itemised bill                | ₹700 of items + ₹35 GST, Paneer shared by A and B, Beer only B                       | Shares `{A: 21000, B: 52500}` paise, as worked out by hand; a wrong total gives 400 with both amounts                             |
+| Fewest payments              | `GET /balances`                                                                      | `stats.provablyMinimal: true`, `pairwiseDebts` returned                                                                           |
+| Only the receiver confirms   | Payer sends `PATCH {status: "confirmed"}`                                            | 403; receiver 200; answering again 409; the receiver's dashboard listed 1 pending confirmation first                              |
+
+Not yet cleaned up: the smoke accounts from this run (`smoke-*@example.com`, in no group). `smoke:cleanup` couldn't connect because the test machine's IP isn't on the Atlas access list, which only allows Render.
+
 Warm requests from the test machine took 1.5 to 2.2 s, but that was the local network: TCP connect alone took about 0.6 s to both Vercel's and Render's edges, and Vercel's static `index.html` took as long as an API call. The API itself answers well under that.
 
 The smoke test leaves three `smoke-*@example.com` accounts (their group is deleted), and the checks above left `deploycheck-*` and `limitcheck-*` accounts in `fairshare_prod`. `npm run smoke:cleanup` (with the production `MONGODB_URI` and `MONGODB_DB_NAME=fairshare_prod`) removes the smoke users.
