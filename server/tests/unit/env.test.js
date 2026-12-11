@@ -54,4 +54,26 @@ describe('environment validation at startup', () => {
     expect(result.stderr).not.toContain('hunter2-password');
     expect(result.stderr).not.toContain('short-but-secret');
   });
+
+  it('rejects a session length jsonwebtoken would only reject at login time', () => {
+    const result = loadEnv({
+      MONGODB_URI: SECRET_URI,
+      JWT_SECRET: 'x'.repeat(32),
+      JWT_EXPIRES_IN: '7 dayz',
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/JWT_EXPIRES_IN: must be a number followed by s, m, h or d/);
+  });
+
+  it('rejects a trust-proxy hop count that is not a small whole number', () => {
+    const result = loadEnv({
+      MONGODB_URI: SECRET_URI,
+      JWT_SECRET: 'x'.repeat(32),
+      TRUST_PROXY_HOPS: 'true',
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('TRUST_PROXY_HOPS');
+  });
 });

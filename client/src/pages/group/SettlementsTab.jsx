@@ -59,7 +59,9 @@ export default function SettlementsTab() {
             <Card>
               <ul className="divide-y divide-slate-100">
                 {settlementsQuery.data.settlements.map((settlement) => {
-                  const canDelete = isOwner || settlement.createdBy._id === currentUser._id;
+                  // Matches the API: either person in the payment, or the owner.
+                  const canDelete =
+                    isOwner || [settlement.from._id, settlement.to._id].includes(currentUser._id);
                   return (
                     <li key={settlement._id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">

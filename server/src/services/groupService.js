@@ -74,6 +74,7 @@ export async function addMember(group, actorId, email) {
   if (!user) {
     throw ApiError.notFound('No FairShare account uses that email. Ask them to sign up first.');
   }
+  // These checks give clear messages; the atomic update below is what actually enforces them.
   if (group.findMember(user._id)) {
     throw ApiError.conflict(`${user.name} is already in this group`);
   }
@@ -81,9 +82,27 @@ export async function addMember(group, actorId, email) {
     throw ApiError.conflict(`A group can have at most ${MAX_GROUP_MEMBERS} members`);
   }
 
-  group.members.push({ user: user._id, role: GROUP_ROLES.MEMBER });
-  await group.save();
-  return getGroupDetail(group, actorId);
+  // Check-and-add in one atomic update, so two requests at once (a double click) can't both
+  // add the same person or push the group past the cap.
+  const updated = await Group.findOneAndUpdate(
+    {
+      _id: group._id,
+      'members.user': { $ne: user._id },
+      [`members.${MAX_GROUP_MEMBERS - 1}`]: { $exists: false },
+    },
+    { $push: { members: { user: user._id, role: GROUP_ROLES.MEMBER } } },
+    { returnDocument: 'after' },
+  );
+  if (!updated) {
+    // Another request changed the group in the meantime; report what it changed.
+    const current = await Group.findById(group._id);
+    if (!current) throw ApiError.notFound('Group not found');
+    if (current.findMember(user._id)) {
+      throw ApiError.conflict(`${user.name} is already in this group`);
+    }
+    throw ApiError.conflict(`A group can have at most ${MAX_GROUP_MEMBERS} members`);
+  }
+  return getGroupDetail(updated, actorId);
 }
 
 /**
@@ -114,6 +133,7 @@ export async function removeMember(group, actor, targetUserId) {
     );
   }
 
-  group.members = group.members.filter((m) => String(m.user) !== String(targetUserId));
-  await group.save();
+  // $pull removes just this member. Saving the whole list from `group` (loaded at the start
+  // of the request) would also erase anyone added by another request in the meantime.
+  await Group.updateOne({ _id: group._id }, { $pull: { members: { user: target.user } } });
 }

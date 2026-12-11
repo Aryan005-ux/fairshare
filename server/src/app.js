@@ -15,15 +15,17 @@ import { errorHandler } from './middleware/errorHandler.js';
 export function createApp() {
   const app = express();
 
-  // Render (and Vercel's proxy) sit in front of the app; trust one proxy hop so
-  // req.ip and rate limiting see the real client address.
-  app.set('trust proxy', 1);
+  // Proxies in front of the app (Render's load balancer, possibly Vercel) add hops to
+  // X-Forwarded-For. Trusting exactly that many makes req.ip the visitor's real address.
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
   app.use(helmet());
   app.use(cors({ origin: env.CLIENT_ORIGIN, credentials: true }));
   app.use(express.json({ limit: '10kb' }));
   app.use(cookieParser());
-  if (env.NODE_ENV === 'development') app.use(morgan('dev'));
+  // One line per request: coloured in development, plain in production (method, path, status,
+  // size, time; no IPs, cookies or bodies). Off in tests to keep their output readable.
+  if (!env.isTest) app.use(morgan(env.isProduction ? 'tiny' : 'dev'));
 
   app.use('/api', apiRouter);
 

@@ -1,12 +1,8 @@
 import { utcToday } from '../utils/dates.js';
 import { Settlement } from '../models/Settlement.js';
 import { ApiError } from '../utils/ApiError.js';
-import {
-  assertAreMembers,
-  assertCanModify,
-  assertInvolvedStillMembers,
-  touchGroup,
-} from './groupRules.js';
+import { GROUP_ROLES } from '../config/constants.js';
+import { assertAreMembers, assertInvolvedStillMembers, touchGroup } from './groupRules.js';
 
 const populateSettlement = (query) =>
   query.populate('from', 'name').populate('to', 'name').populate('createdBy', 'name');
@@ -51,7 +47,15 @@ export async function createSettlement(group, actorId, { from, to, amountPaise, 
 export async function deleteSettlement(group, actor, settlementId) {
   const settlement = await Settlement.findOne({ _id: settlementId, group: group._id });
   if (!settlement) throw ApiError.notFound('Payment not found');
-  assertCanModify(settlement, actor);
+  // Either person in the payment may remove it: the payer to undo a mistake, and the receiver
+  // to dispute money they never got. (The creator is always one of the two.) The owner may
+  // remove any payment.
+  const isParty = [settlement.from, settlement.to].some((id) => String(id) === String(actor.id));
+  if (!isParty && actor.role !== GROUP_ROLES.OWNER) {
+    throw ApiError.forbidden(
+      'Only the two people in this payment, or the group owner, can remove it',
+    );
+  }
   assertInvolvedStillMembers(group, [settlement.from, settlement.to]);
 
   await settlement.deleteOne();

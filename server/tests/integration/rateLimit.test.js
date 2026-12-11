@@ -16,13 +16,24 @@ beforeAll(async () => {
     return { env: { ...env, isTest: false } };
   });
   // Import both from the same fresh module graph, so they share one ApiError class.
-  const { authRateLimiter } = await import('../../src/middleware/rateLimiter.js');
+  const { authRateLimiter, addMemberRateLimiter } =
+    await import('../../src/middleware/rateLimiter.js');
   const { errorHandler } = await import('../../src/middleware/errorHandler.js');
   vi.doUnmock('../../src/config/env.js');
 
   limitedApp = express();
   limitedApp.post('/api/auth/login', authRateLimiter, (_req, res) => res.status(401).end());
   limitedApp.get('/api/health', (_req, res) => res.json({ ok: true }));
+  // Stands in for requireAuth: the test says who is logged in with a header.
+  limitedApp.post(
+    '/api/groups/:groupId/members',
+    (req, _res, next) => {
+      req.user = { id: req.get('x-test-user') };
+      next();
+    },
+    addMemberRateLimiter,
+    (_req, res) => res.status(201).end(),
+  );
   limitedApp.use(errorHandler);
 });
 
@@ -47,5 +58,20 @@ describe('login rate limit', () => {
 
     // Only the protected route is limited.
     await request(limitedApp).get('/api/health').expect(200);
+  });
+});
+
+describe('add-member rate limit', () => {
+  it('limits each logged-in user separately, not everyone behind one IP', async () => {
+    const add = (userId) =>
+      request(limitedApp).post('/api/groups/g1/members').set('x-test-user', userId);
+
+    for (let i = 1; i <= 30; i += 1) await add('user-a').expect(201);
+    const blocked = await add('user-a');
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.message).toMatch(/Too many people added/);
+
+    // Someone else on the same IP is unaffected.
+    await add('user-b').expect(201);
   });
 });

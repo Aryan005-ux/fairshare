@@ -103,6 +103,39 @@ describe('route guards', () => {
     expect(await screen.findByRole('heading', { name: 'Hi, Asha' })).toBeInTheDocument();
   });
 
+  it("never shows the previous user's data to the next person after a session expires", async () => {
+    authApi.getMe.mockResolvedValue({ user: testUser });
+    groupsApi.list.mockResolvedValue({
+      groups: [{ _id: 'g1', name: 'Asha’s Goa Trip', memberCount: 3, myNetPaise: 0 }],
+    });
+    const user = userEvent.setup();
+    const { router } = renderApp('/');
+    expect(await screen.findByText('Asha’s Goa Trip')).toBeInTheDocument();
+
+    // Asha's session expires: the next request is rejected and the app shows the login page.
+    groupsApi.get.mockRejectedValue(unauthorized());
+    await router.navigate('/groups/g1');
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+
+    // Someone else logs in on the same tab.
+    const bilal = { _id: 'u2', name: 'Bilal Khan', email: 'bilal@example.com', upiId: null };
+    authApi.login.mockResolvedValue({ user: bilal });
+    groupsApi.get.mockRejectedValue(
+      new ApiRequestError({ status: 403, code: 'FORBIDDEN', message: 'Not a member' }),
+    );
+    groupsApi.list.mockResolvedValue({
+      groups: [{ _id: 'g2', name: 'Bilal’s Office Lunch', memberCount: 4, myNetPaise: 0 }],
+    });
+    await user.type(screen.getByLabelText('Email'), 'bilal@example.com');
+    await user.type(screen.getByLabelText('Password'), 'correct-horse');
+    await user.click(screen.getByRole('button', { name: 'Log in' }));
+    expect(await screen.findByRole('heading', { name: 'Group unavailable' })).toBeInTheDocument();
+
+    await router.navigate('/');
+    expect(await screen.findByText('Bilal’s Office Lunch')).toBeInTheDocument();
+    expect(screen.queryByText('Asha’s Goa Trip')).not.toBeInTheDocument();
+  });
+
   it('shows a not-found page for unknown URLs', async () => {
     authApi.getMe.mockResolvedValue({ user: testUser });
     renderApp('/no-such-page');

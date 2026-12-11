@@ -12,8 +12,15 @@ const envSchema = z.object({
     .string()
     .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://'),
   JWT_SECRET: z.string().min(32, 'must be at least 32 characters long'),
-  JWT_EXPIRES_IN: z.string().default('7d'),
+  // Checked here because jsonwebtoken only rejects a bad value when someone logs in.
+  JWT_EXPIRES_IN: z
+    .string()
+    .regex(/^\d+[smhd]$/, 'must be a number followed by s, m, h or d, like 7d or 12h')
+    .default('7d'),
   CLIENT_ORIGIN: z.url().default('http://localhost:5173'),
+  // How many proxies sit in front of the app, so req.ip (used by the rate limiters) is the
+  // visitor's address rather than a proxy's. 1 = one load balancer (Render on its own).
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
 });
 
 const parsed = envSchema.safeParse(process.env);

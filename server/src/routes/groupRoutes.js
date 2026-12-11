@@ -3,6 +3,7 @@ import * as groupController from '../controllers/groupController.js';
 import { requireAuth } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { loadGroupMembership, requireGroupOwner } from '../middleware/groupAccess.js';
+import { addMemberRateLimiter } from '../middleware/rateLimiter.js';
 import {
   addMemberSchema,
   createGroupSchema,
@@ -34,6 +35,7 @@ router.delete('/:groupId', requireGroupOwner, groupController.deleteGroup);
 router.post(
   '/:groupId/members',
   requireGroupOwner,
+  addMemberRateLimiter,
   validate({ body: addMemberSchema }),
   groupController.addMember,
 );

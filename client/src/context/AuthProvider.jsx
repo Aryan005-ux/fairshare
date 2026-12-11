@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { authApi } from '../api/endpoints.js';
 import { queryKeys } from '../lib/queryKeys.js';
+import { clearSession } from '../lib/queryClient.js';
 import { AuthContext } from './authContext.js';
 
 /** null when not logged in (401), instead of treating it as an error. */
@@ -59,14 +60,7 @@ export function AuthProvider({ children }) {
         try {
           await authApi.logout();
         } finally {
-          // Order matters: set the user to null on the existing ['me'] query first, so the
-          // observer above re-renders. queryClient.clear() would delete that query, leaving
-          // this component showing the old user (see BUG-003 in docs/BUG_LOG.md).
-          setUser(null);
-          // Then drop every other cached query so the next user never sees this user's data.
-          queryClient.removeQueries({
-            predicate: (query) => query.queryKey[0] !== queryKeys.me[0],
-          });
+          clearSession(queryClient);
         }
       },
     };

@@ -3,6 +3,7 @@ import request from 'supertest';
 import { useTestDB } from '../helpers/db.js';
 import { app, signUp, createGroupWithMembers } from '../helpers/factories.js';
 import { Expense } from '../../src/models/Expense.js';
+import { Group } from '../../src/models/Group.js';
 
 useTestDB({ beforeAll, afterEach, afterAll });
 
@@ -141,9 +142,45 @@ describe('adding members', () => {
       .send({ email: friend.credentials.email });
     expect(res.status).toBe(403);
   });
+
+  it('adds a person only once when the request is sent several times at once', async () => {
+    const { group, owner } = await createGroupWithMembers();
+    const friend = await signUp();
+
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        owner.agent
+          .post(`/api/groups/${group._id}/members`)
+          .send({ email: friend.credentials.email }),
+      ),
+    );
+
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409, 409, 409]);
+    const stored = await Group.findById(group._id).lean();
+    expect(stored.members).toHaveLength(2);
+  });
 });
 
 describe('removing members', () => {
+  it('does not undo an add that happens while someone is being removed', async () => {
+    const { group, owner, members } = await createGroupWithMembers(1);
+    const [leaving] = members;
+    const joining = await signUp();
+
+    const [removed, added] = await Promise.all([
+      owner.agent.delete(`/api/groups/${group._id}/members/${leaving.user._id}`),
+      owner.agent
+        .post(`/api/groups/${group._id}/members`)
+        .send({ email: joining.credentials.email }),
+    ]);
+
+    expect([removed.status, added.status]).toEqual([204, 201]);
+    const stored = await Group.findById(group._id).lean();
+    expect(stored.members.map((m) => String(m.user)).sort()).toEqual(
+      [owner.user._id, joining.user._id].sort(),
+    );
+  });
+
   it('lets the owner remove a settled member', async () => {
     const { group, owner, members } = await createGroupWithMembers(1);
     const res = await owner.agent.delete(`/api/groups/${group._id}/members/${members[0].user._id}`);

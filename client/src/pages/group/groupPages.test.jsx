@@ -182,6 +182,32 @@ describe('Payments tab', () => {
     expect(payments.getByText('₹1,000.00')).toBeInTheDocument();
   });
 
+  it('lets either person in a payment remove it, but not other members', async () => {
+    // Chitra paid Bilal (testSettlement); Asha paid Chitra. Bilal is a member, not the owner.
+    settlementsApi.list.mockResolvedValue(
+      page(
+        [
+          testSettlement,
+          {
+            ...testSettlement,
+            _id: 's2',
+            from: { _id: asha._id, name: asha.name },
+            to: { _id: chitra._id, name: chitra.name },
+            createdBy: { _id: asha._id, name: asha.name },
+          },
+        ],
+        'settlements',
+      ),
+    );
+    openGroup('/settlements', { me: bilal, group: groupAsMember });
+
+    const payments = within(await screen.findByRole('region', { name: 'Payments' }));
+    await payments.findByText('Asha Rao');
+    expect(payments.getAllByRole('listitem')).toHaveLength(2);
+    // Only the payment Bilal received is removable by him, although Chitra recorded it.
+    expect(payments.getAllByRole('button', { name: 'Remove payment' })).toHaveLength(1);
+  });
+
   it('removes a payment after confirmation, and reports a failure', async () => {
     settlementsApi.remove.mockRejectedValueOnce(
       apiError(403, 'FORBIDDEN', 'Only the person who recorded this payment can remove it'),

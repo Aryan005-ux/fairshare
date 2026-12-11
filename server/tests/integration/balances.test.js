@@ -192,6 +192,18 @@ describe('settlements', () => {
     expect(zero.status).toBe(400);
   });
 
+  it('lets the person named as receiving a payment remove it, but no other member', async () => {
+    // B claims to have paid C. C (not the owner) never got the money and can dispute it.
+    const created = await B.agent
+      .post(url('/settlements'))
+      .send({ from: B.user._id, to: C.user._id, amountPaise: 60_000 })
+      .expect(201);
+    const settlementId = created.body.data.settlement._id;
+
+    expect((await D.agent.delete(url(`/settlements/${settlementId}`))).status).toBe(403);
+    expect((await C.agent.delete(url(`/settlements/${settlementId}`))).status).toBe(204);
+  });
+
   it('lists payments and lets the creator undo one', async () => {
     const created = await B.agent
       .post(url('/settlements'))
