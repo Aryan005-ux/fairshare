@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
 import { QRCodeSVG } from 'qrcode.react';
+import { Link } from 'react-router';
 import { CircleCheck, Clock, Copy, QrCode, Smartphone } from 'lucide-react';
 import { useRecordSettlement } from '../../hooks/useSettlements.js';
 import { todayInputValue } from '../../lib/dates.js';
@@ -44,6 +45,8 @@ export function SettleUpModal({ group, members, currentUser, suggestion, onClose
     control,
     handleSubmit,
     setError,
+    setValue,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(settleSchema),
@@ -60,7 +63,9 @@ export function SettleUpModal({ group, members, currentUser, suggestion, onClose
   const payee = members.find((m) => m._id === to);
   const amountPaise = rupeesToPaise(amount);
   const involvesMe = from === currentUser._id || to === currentUser._id;
-  const canPayByUpi = from === currentUser._id && payee?.upiId && amountPaise > 0;
+  const iPay = from === currentUser._id;
+  const showUpi = iPay && payee && amountPaise > 0;
+  const canPayByUpi = showUpi && Boolean(payee.upiId);
   const nameOf = (id) =>
     id === currentUser._id ? 'You' : (members.find((m) => m._id === id)?.name ?? '');
   const iReceive = to === currentUser._id;
@@ -97,6 +102,20 @@ export function SettleUpModal({ group, members, currentUser, suggestion, onClose
   async function copyUpiId() {
     await navigator.clipboard.writeText(payee.upiId);
     toast.success('UPI ID copied');
+  }
+
+  // Paying through the UPI app: note it, so the payment history says how it was paid.
+  function markPaidByUpi() {
+    if (!getValues('note').trim()) setValue('note', 'UPI');
+  }
+
+  async function copyUpiReminder() {
+    const firstName = payee.name.split(' ')[0];
+    await navigator.clipboard.writeText(
+      `Hi ${firstName}, please add your UPI ID in FairShare (Profile → UPI ID) so I can pay you ` +
+        `${formatINR(amountPaise)} for ${group.name} by UPI: ${window.location.origin}/profile`,
+    );
+    toast.success(`Message for ${firstName} copied`);
   }
 
   return (
@@ -162,7 +181,7 @@ export function SettleUpModal({ group, members, currentUser, suggestion, onClose
           <div className="rounded-xl border border-brand-100 bg-brand-50 p-4">
             <p className="flex items-center gap-2 text-sm font-semibold text-brand-900">
               <QrCode className="h-4 w-4" aria-hidden="true" />
-              Pay {payee.name} {formatINR(amountPaise)} by UPI
+              Pay via UPI: {formatINR(amountPaise)} to {payee.name}
             </p>
             <div className="mt-3 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
               <div className="rounded-lg bg-white p-2 shadow-sm ring-1 ring-brand-100">
@@ -183,7 +202,11 @@ export function SettleUpModal({ group, members, currentUser, suggestion, onClose
                   <strong>On this phone:</strong> open your UPI app directly.
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <a href={upiLink} className={buttonClasses({ size: 'sm' })}>
+                  <a
+                    href={upiLink}
+                    onClick={markPaidByUpi}
+                    className={buttonClasses({ size: 'sm' })}
+                  >
                     <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
                     Open UPI app
                   </a>
@@ -195,6 +218,34 @@ export function SettleUpModal({ group, members, currentUser, suggestion, onClose
               </div>
             </div>
           </div>
+        )}
+
+        {showUpi && !canPayByUpi && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <p className="flex items-center gap-2 font-semibold">
+              <QrCode className="h-4 w-4" aria-hidden="true" />
+              Pay via UPI
+            </p>
+            <p className="mt-1 text-xs">
+              {payee.name} hasn&apos;t added a UPI ID to FairShare yet, so there&apos;s no QR code
+              to scan. Ask them to add it in their Profile, or pay them by UPI to their phone number
+              and record it here.
+            </p>
+            <Button variant="secondary" size="sm" className="mt-3" onClick={copyUpiReminder}>
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              Copy a message asking for their UPI ID
+            </Button>
+          </div>
+        )}
+
+        {iReceive && !currentUser.upiId && (
+          <p className="rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-900">
+            Want friends to pay you by scanning a QR code?{' '}
+            <Link to="/profile" className="font-semibold underline" onClick={onClose}>
+              Add your UPI ID
+            </Link>
+            .
+          </p>
         )}
 
         {involvesMe && amountPaise > 0 && (

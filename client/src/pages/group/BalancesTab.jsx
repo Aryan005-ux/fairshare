@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useOutletContext } from 'react-router';
-import { ArrowRight, Clock, PartyPopper, Sparkles } from 'lucide-react';
+import { ArrowRight, Clock, PartyPopper, QrCode, Sparkles } from 'lucide-react';
 import { useBalances } from '../../hooks/useGroups.js';
 import { formatINR } from '../../lib/money.js';
 import { otherBalanceLabel } from '../../lib/balances.js';
@@ -95,7 +95,7 @@ function PendingPayments({ payments, groupId, currentUserId }) {
   );
 }
 
-function SuggestedPayment({ payment, pendingPaise, currentUserId, onSettle }) {
+function SuggestedPayment({ payment, pendingPaise, currentUserId, payeeHasUpi, onSettle }) {
   const name = (person) => (person._id === currentUserId ? 'You' : person.name);
   const involvesMe = payment.from._id === currentUserId || payment.to._id === currentUserId;
   const iPay = payment.from._id === currentUserId;
@@ -130,7 +130,8 @@ function SuggestedPayment({ payment, pendingPaise, currentUserId, onSettle }) {
             variant={iPay ? 'primary' : 'secondary'}
             onClick={() => onSettle(payment)}
           >
-            {iPay ? 'Settle up' : 'Mark received'}
+            {iPay && payeeHasUpi && <QrCode className="h-3.5 w-3.5" aria-hidden="true" />}
+            {iPay ? (payeeHasUpi ? 'Pay via UPI' : 'Settle up') : 'Mark received'}
           </Button>
         )}
       </div>
@@ -222,6 +223,7 @@ export default function BalancesTab() {
                   payment={payment}
                   pendingPaise={pendingPaise(payment)}
                   currentUserId={currentUser._id}
+                  payeeHasUpi={Boolean(members.find((m) => m._id === payment.to._id)?.upiId)}
                   onSettle={setSettling}
                 />
               ))}

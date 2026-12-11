@@ -60,7 +60,7 @@ describe('Balances tab', () => {
     const suggested = within(screen.getByRole('region', { name: 'Suggested payments' }));
     // Asha pays, so she can settle her own payment but not record Chitra's for her.
     expect(suggested.getAllByRole('button')).toHaveLength(1);
-    expect(suggested.getByRole('button', { name: 'Settle up' })).toBeInTheDocument();
+    expect(suggested.getByRole('button', { name: 'Pay via UPI' })).toBeInTheDocument();
   });
 
   it('explains how many payments simplification saves, only when it saves some', async () => {
@@ -101,7 +101,7 @@ describe('Balances tab', () => {
     openGroup('/balances');
 
     expect(await screen.findByText('Everyone is settled up. Nothing to pay.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Settle up' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Settle up|Pay via UPI/ })).not.toBeInTheDocument();
   });
 
   it('settles a suggested payment with a UPI link, records it and refreshes balances', async () => {
@@ -117,7 +117,7 @@ describe('Balances tab', () => {
     const user = userEvent.setup();
     openGroup('/balances');
 
-    await user.click(await screen.findByRole('button', { name: 'Settle up' }));
+    await user.click(await screen.findByRole('button', { name: 'Pay via UPI' }));
 
     const dialog = within(screen.getByRole('dialog', { name: 'You → Bilal Khan' }));
     expect(dialog.getByLabelText('Amount (₹)')).toHaveValue('1000.00');
@@ -163,6 +163,38 @@ describe('Balances tab', () => {
     expect(dialog.getByText(/balances update straight away/)).toBeInTheDocument();
   });
 
+  it('still offers Pay via UPI when the payee has no UPI ID, and explains what to do', async () => {
+    const user = userEvent.setup();
+    openGroup('/settlements');
+
+    await user.click(await screen.findByRole('button', { name: 'Record a payment' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Record a payment' }));
+    await user.selectOptions(dialog.getByLabelText('Paid to'), 'Chitra Iyer');
+    await user.type(dialog.getByLabelText('Amount (₹)'), '500');
+
+    expect(dialog.getByText('Pay via UPI')).toBeInTheDocument();
+    expect(
+      dialog.getByText(/Chitra Iyer hasn't added a UPI ID to FairShare yet/),
+    ).toBeInTheDocument();
+    expect(dialog.queryByTestId('upi-qr')).not.toBeInTheDocument();
+
+    await user.click(
+      dialog.getByRole('button', { name: 'Copy a message asking for their UPI ID' }),
+    );
+    const message = await navigator.clipboard.readText();
+    expect(message).toMatch(/^Hi Chitra, please add your UPI ID in FairShare/);
+    expect(message).toContain('₹500.00');
+
+    // Receiving money without a UPI ID of your own: a pointer to add one.
+    await user.selectOptions(dialog.getByLabelText('Paid by'), 'Bilal Khan');
+    await user.selectOptions(dialog.getByLabelText('Paid to'), 'You');
+    expect(dialog.queryByText('Pay via UPI')).not.toBeInTheDocument();
+    expect(dialog.getByRole('link', { name: 'Add your UPI ID' })).toHaveAttribute(
+      'href',
+      '/profile',
+    );
+  });
+
   it('lists payments waiting for confirmation, with Confirm for the receiver only', async () => {
     const pending = {
       _id: 's9',
@@ -182,7 +214,9 @@ describe('Balances tab', () => {
     expect(asPayer.queryByRole('button', { name: /Confirm/ })).not.toBeInTheDocument();
     const suggested = within(screen.getByRole('region', { name: 'Suggested payments' }));
     expect(suggested.getByText('Awaiting confirmation')).toBeInTheDocument();
-    expect(suggested.queryByRole('button', { name: 'Settle up' })).not.toBeInTheDocument();
+    expect(
+      suggested.queryByRole('button', { name: /Settle up|Pay via UPI/ }),
+    ).not.toBeInTheDocument();
     cleanup();
 
     // Bilal, the receiver, can confirm it.
