@@ -86,7 +86,7 @@ Coverage shows which code ran, not that it was checked, so the invariant and mut
 
 It needs no secrets. The MongoDB test binary is cached between runs.
 
-**Verified so far:** every step, run locally in a fresh clone with no `.env` and with each package installed by `npm ci` from its lockfile. The client tests ran before the server's dependencies were installed, as they would in their own CI job. All steps passed on Node 26. **Not yet verified:** Node 22, and the workflow on GitHub itself. Both happen on the first push.
+**Verified:** the [first run on GitHub](https://github.com/Aryan005-ux/fairshare/actions/runs/48730254384) (11 Dec 2026, commit `7dd6a85`) passed all five jobs. It ran 174 server and 88 client tests on both Node 22.23 and Node 26.13, with the same coverage as locally. Before pushing, every step was also run locally in a fresh clone with no `.env`.
 
 ## Not covered by automated tests
 
