@@ -72,7 +72,7 @@ Like other expense-sharing apps, FairShare assumes group members trust each othe
 
 ### CR-11: Bundle size (measured, no change)
 
-Splitting the app by page (each page loaded on first visit) only reduced the initial download from 194 KB to 182 KB gzipped (6%). It also added a loading flash on every first navigation, so it was reverted. Breaking down the bundle by package explains why. App code is 6% of it, and libraries are the rest: react-dom 30%, react-router 18%, zod 17%, axios 10%, react-hook-form 8%, TanStack Query 8%. A meaningful reduction would mean replacing libraries (e.g. axios with `fetch`, zod with `zod/mini`), which isn't worth the risk now. 194 KB loads in about a second on a 4G connection.
+Splitting the app by page (each page loaded on first visit) only reduced the initial download from 194 KB to 182 KB gzipped (6%). It also added a loading flash on every first navigation, so it was reverted. Breaking down the bundle by package explains why. App code is 6% of it, and libraries are the rest: react-dom 30%, react-router 18%, zod 17%, axios 10%, react-hook-form 8%, TanStack Query 8%. A meaningful reduction would mean replacing libraries (e.g. axios with `fetch`, zod with `zod/mini`), which isn't worth the risk now. 194 KB loads in about a second on a 4G connection. Re-measured on 12 Dec 2026 after release 2 (UPI QR codes, the Settle map, itemised bills): 210 KB gzipped, still the same decision.
 
 ### CR-12: Query cost (fine at this scale)
 

@@ -499,7 +499,7 @@ The frontend is on Vercel and the API on Render (Singapore, next to the Atlas cl
 AI tools were used throughout this project, alongside conventional engineering practice:
 
 - **Code0** (VS Code extension), as required by the assessment. Its usage is documented, with evidence, in [docs/CODE0_LOG.md](docs/CODE0_LOG.md) and summarised in the next section.
-- **Claude Code** (Anthropic), used as a pair-programming assistant for design, implementation, testing and review. Commits it helped write carry a `Co-Authored-By` trailer.
+- **Claude Code** (Anthropic), used as a pair-programming assistant for design, implementation, testing and review. Commits up to 12 Dec 2026 that it helped write carry a `Co-Authored-By` trailer; later commits don't, but it was still used the same way.
 
 **How AI output was verified rather than trusted**
 
