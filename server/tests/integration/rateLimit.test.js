@@ -16,13 +16,17 @@ beforeAll(async () => {
     return { env: { ...env, isTest: false } };
   });
   // Import both from the same fresh module graph, so they share one ApiError class.
-  const { authRateLimiter, addMemberRateLimiter } =
+  const { authRateLimiter, addMemberRateLimiter, loginAccountRateLimiter } =
     await import('../../src/middleware/rateLimiter.js');
   const { errorHandler } = await import('../../src/middleware/errorHandler.js');
   vi.doUnmock('../../src/config/env.js');
 
   limitedApp = express();
   limitedApp.post('/api/auth/login', authRateLimiter, (_req, res) => res.status(401).end());
+  // Stands in for the login route: the right password is "correct-password".
+  limitedApp.post('/api/account-login', express.json(), loginAccountRateLimiter, (req, res) =>
+    res.status(req.body.password === 'correct-password' ? 200 : 401).end(),
+  );
   limitedApp.get('/api/health', (_req, res) => res.json({ ok: true }));
   // Stands in for requireAuth: the test says who is logged in with a header.
   limitedApp.post(
@@ -73,5 +77,31 @@ describe('add-member rate limit', () => {
 
     // Someone else on the same IP is unaffected.
     await add('user-b').expect(201);
+  });
+});
+
+describe('per-account login limit', () => {
+  const attempt = (email, password, ip) =>
+    request(limitedApp)
+      .post('/api/account-login')
+      .set('X-Forwarded-For', ip)
+      .send({ email, password });
+
+  it('blocks the 11th failed attempt on one account, even from a new IP each time', async () => {
+    for (let i = 1; i <= 10; i += 1)
+      await attempt('asha@example.com', 'guess', `198.51.100.${i}`).expect(401);
+
+    const blocked = await attempt('asha@example.com', 'guess', '198.51.100.99');
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.message).toMatch(/Too many failed attempts for this account/);
+
+    // Other accounts are unaffected.
+    await attempt('bilal@example.com', 'guess', '198.51.100.99').expect(401);
+  });
+
+  it("doesn't count successful logins", async () => {
+    for (let i = 1; i <= 15; i += 1)
+      await attempt('chen@example.com', 'correct-password', '198.51.100.7').expect(200);
+    await attempt('chen@example.com', 'guess', '198.51.100.7').expect(401);
   });
 });

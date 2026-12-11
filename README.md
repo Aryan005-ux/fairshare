@@ -409,7 +409,7 @@ No database or `.env` is needed. Server tests start a real MongoDB engine in mem
 
 | Suite  | Tests | Line coverage | What's covered                                                                                                                                                                                      |
 | ------ | ----- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Server | 195   | 98.7%         | Money logic (including randomized invariant tests), every endpoint over real HTTP, permissions, security (forged tokens, NoSQL injection, mass assignment, rate limits, origin secret), concurrency |
+| Server | 197   | 98.7%         | Money logic (including randomized invariant tests), every endpoint over real HTTP, permissions, security (forged tokens, NoSQL injection, mass assignment, rate limits, origin secret), concurrency |
 | Client | 92    | 87.1%         | Money and split preview, client/server parity on 900 random expenses, every screen through the real router with the API mocked                                                                      |
 
 [GitHub Actions](https://github.com/Aryan005-ux/fairshare/actions) runs formatting, lint, both suites on Node 22 and Node 26, and the production build on every push.

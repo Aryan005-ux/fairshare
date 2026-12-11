@@ -15,7 +15,7 @@ const digest = (value) => createHash('sha256').update(value).digest();
  * know. Vercel always overwrites that header, so visitors can't supply it themselves.
  *
  * Refusing requests without it closes the route around Vercel: calling the Render URL
- * directly. That matters because, behind two proxies (TRUST_PROXY_HOPS=2), a direct caller
+ * directly. That matters because, behind several proxies (TRUST_PROXY_HOPS > 1), a direct caller
  * could otherwise invent X-Forwarded-For addresses and get a fresh rate-limit bucket on
  * every login attempt.
  *
