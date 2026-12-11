@@ -68,9 +68,9 @@ A raw Atlas `ping` takes ~105 ms from this machine. The cluster is in **AWS ap-s
 
 1. **Render region: Singapore**, the same region as the Atlas cluster (see latency above).
 2. **Vercel rewrites:** `/api/:path*` → the Render URL, plus an SPA fallback (`/(.*)` → `/index.html`) so deep links like `/groups/:id/balances` survive a reload. `vite preview` does this automatically; Vercel doesn't.
-3. **`trust proxy` hops:** requests will pass through Vercel and then Render's load balancer. With `trust proxy = 1`, every user may share Vercel's IP in the login rate limiter. The hop count is now the `TRUST_PROXY_HOPS` environment variable (Phase 9, CR-5): check what `req.ip` resolves to in production and set it accordingly (likely 2).
-4. **Render free-tier cold starts** (~30–60 s after idling) can exceed the client's 15 s timeout. The user then sees the TIMEOUT or "server isn't responding" message with a retry. Note it in the README, or consider a longer first-request timeout.
-5. **Separate databases** for development and production on the same cluster (e.g. `fairshare-dev` locally, `fairshare` on Render), so local testing never touches real data.
+3. **`trust proxy` hops:** requests will pass through Vercel and then Render's load balancer. With `trust proxy = 1`, every user may share Vercel's IP in the login rate limiter. The hop count is now the `TRUST_PROXY_HOPS` environment variable (Phase 9, CR-5): check what `req.ip` resolves to in production and set it accordingly (likely 2). **Outcome:** it was 4, because Render serves through Cloudflare. It was measured live, and a per-account login limit was added as well ([CODE_REVIEW.md](CODE_REVIEW.md), CR-14 and CR-15).
+4. **Render free-tier cold starts** (~30–60 s after idling) can exceed the client's 15 s timeout. The user then sees the TIMEOUT or "server isn't responding" message with a retry. Note it in the README, or consider a longer first-request timeout. **Outcome:** measured in [DEPLOYMENT.md](DEPLOYMENT.md#verification).
+5. **Separate databases** for development and production on the same cluster (e.g. `fairshare-dev` locally, `fairshare` on Render), so local testing never touches real data. **Outcome:** `fairshare` locally, `fairshare_prod` on Render, with a production Atlas user that can only write to `fairshare_prod` (which caught BUG-009).
 6. **Production env:** `NODE_ENV=production` (Secure cookie), a new `JWT_SECRET`, and `CLIENT_ORIGIN` set to the Vercel URL.
 
 ## Known limitations

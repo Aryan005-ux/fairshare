@@ -24,6 +24,9 @@ A review of the whole codebase (server, client, config and dependencies) on 11 D
 | CR-10 | Info     | Design             | Any member can add an expense naming other members; only its creator or the owner can change it           | Accepted design                                  |
 | CR-11 | Info     | Client performance | One 194 KB (gzipped) JavaScript bundle; Vite warns about chunk size                                       | Measured; no change (see below)                  |
 | CR-12 | Info     | Performance        | Balances are recalculated on every read; dashboard activity is sorted in memory                           | Fine at this scale                               |
+| CR-13 | Medium   | Deployment         | Calling the Render URL directly skipped Vercel, so a caller could invent `X-Forwarded-For` addresses      | **Fixed** (origin secret, Phase 11)              |
+| CR-14 | Medium   | Deployment         | The configured proxy hop count (2) was wrong in production: the login limiter wasn't limiting anything    | **Fixed** (measured: 4 hops, Phase 11)           |
+| CR-15 | Low      | Auth               | A single fake `X-Forwarded-For` address sent through Vercel still gets its own per-IP bucket              | **Mitigated** (per-account limit, Phase 11)      |
 
 ### CR-1: Concurrent member changes (fixed)
 
@@ -74,6 +77,14 @@ Splitting the app by page (each page loaded on first visit) only reduced the ini
 ### CR-12: Query cost (fine at this scale)
 
 Balances are never stored. Every read aggregates the group's expenses and payments, which keeps them always correct and uses the `{ group, date }` index. Dashboard activity sorts the user's expenses by `createdAt` in memory (no index on it). Both are cheap with groups of up to 50 people. With many thousands of expenses per group, cached balances and a `{ group, createdAt }` index would be the next steps.
+
+### CR-13 to CR-15: Rate limiting behind real proxies (Phase 11)
+
+These came from testing the deployed app rather than reading code, so the review is extended here.
+
+- **CR-13.** The frontend's `/api` proxy on Vercel isn't the only way in: the Render URL is public. Behind more than one proxy, Express has to trust some `X-Forwarded-For` entries, and a direct caller can write those entries themselves. Vercel now adds a secret header (`x-origin-secret`) to every request it forwards, and the API refuses requests without it, except `/api/health`. Seven tests cover it. Live: direct calls get 403 with or without a guessed secret, and a fake secret sent to the Vercel URL is replaced by the real one.
+- **CR-14.** The hop count was set to 2 from the documented path (Vercel, then Render's load balancer). Live testing showed a different rate-limit key on every login attempt. Render serves through Cloudflare, which adds entries of its own. The key was identified by matching the `pk` value in the `RateLimit-Policy` header (a SHA-256 prefix of the key) against hashes of known addresses: 2 hops gave a new proxy address each time, 3 gave about three shared proxy addresses, and 4 gives the visitor's own IP. `TRUST_PROXY_HOPS` is now 4 in `render.yaml`.
+- **CR-15.** With 4 hops, a request to the Vercel URL carrying a single fake `X-Forwarded-For` address was counted under that address (its `pk` matched `1.2.3.4`). Vercel's documentation doesn't say client-supplied values are stripped. So login now also allows 10 failed attempts per account per 15 minutes, whatever the IP, and successful logins don't count. Live: 10 wrong passwords from 10 different fake IPs, then 429 on the 11th, while another account could still try. The per-IP limit can still be dodged this way, which matters for registration spam but not for password guessing.
 
 ## Checked and found sound
 

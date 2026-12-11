@@ -62,7 +62,7 @@ FairShare solves these with exact split rules, paisa-accurate rounding, a debt-s
 
 - Register, log in and log out. Sessions use an httpOnly cookie, so JavaScript on the page can't read the token.
 - Profile with an optional UPI ID, so friends can pay you in one tap.
-- Login and registration are rate-limited against password guessing.
+- Login and registration are rate-limited against password guessing: 20 attempts per 15 minutes per IP, plus 10 failed logins per account whatever the IP.
 
 **Groups**
 
@@ -264,13 +264,13 @@ Error codes: `VALIDATION_ERROR` / `BAD_REQUEST` (400), `UNAUTHORIZED` (401), `FO
 
 **Auth**: `/api/auth`
 
-| Method | Path        | Access               | Body                                  | Success                         |
-| ------ | ----------- | -------------------- | ------------------------------------- | ------------------------------- |
-| POST   | `/register` | Public, rate-limited | `{ name, email, password }`           | 201 `{ user }` + session cookie |
-| POST   | `/login`    | Public, rate-limited | `{ email, password }`                 | 200 `{ user }` + session cookie |
-| POST   | `/logout`   | Anyone               |                                       | 204, cookie cleared             |
-| GET    | `/me`       | Logged in            |                                       | 200 `{ user }`                  |
-| PATCH  | `/me`       | Logged in            | `{ name?, upiId? }` (`""` clears UPI) | 200 `{ user }`                  |
+| Method | Path        | Access                                      | Body                                  | Success                         |
+| ------ | ----------- | ------------------------------------------- | ------------------------------------- | ------------------------------- |
+| POST   | `/register` | Public, rate-limited                        | `{ name, email, password }`           | 201 `{ user }` + session cookie |
+| POST   | `/login`    | Public, rate-limited per IP and per account | `{ email, password }`                 | 200 `{ user }` + session cookie |
+| POST   | `/logout`   | Anyone                                      |                                       | 204, cookie cleared             |
+| GET    | `/me`       | Logged in                                   |                                       | 200 `{ user }`                  |
+| PATCH  | `/me`       | Logged in                                   | `{ name?, upiId? }` (`""` clears UPI) | 200 `{ user }`                  |
 
 **Groups**: `/api/groups` (all require login; `:groupId` routes require membership)
 
@@ -433,7 +433,11 @@ These are real screenshots of the production build, with demo data entered throu
 
 ## 16. Live demonstration
 
-> **Not deployed yet.** The frontend goes on Vercel and the API on Render (Singapore, next to the Atlas cluster); the configuration is in the repo and the steps are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The link will be added here once the deployed app has been tested end to end.
+**Live app: https://fairshare-seven-blue.vercel.app**
+
+The frontend is on Vercel and the API on Render (Singapore, next to the Atlas cluster). The whole workflow, the security checks and the rate limits were tested against the live deployment: results are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#verification).
+
+> The API runs on Render's free plan and sleeps after 15 minutes without visitors. The first visit after that shows the loading screen for about 20 seconds (measured: 21 s) while it wakes.
 
 ## 17. Known limitations
 
