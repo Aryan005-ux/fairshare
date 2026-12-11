@@ -121,21 +121,18 @@ FairShare solves these with exact split rules, paisa-accurate rounding, a debt-s
 ## 6. Application architecture
 
 ```mermaid
-flowchart LR
-  subgraph Browser
-    UI["React app<br/>pages · components"] --> RQ["TanStack Query<br/>cache · retries · 401 handling"]
-    RQ --> AX["Axios client<br/>one error shape"]
+flowchart TB
+  subgraph Browser["Browser (React)"]
+    direction LR
+    UI["Pages and<br/>components"] --> RQ["TanStack Query<br/>cache · 401 handling"] --> AX["Axios client<br/>one error shape"]
   end
-  AX -- "same-origin /api<br/>httpOnly cookie" --> PX["Vite proxy (dev)<br/>Vercel rewrite (prod)"]
-  PX --> EX
   subgraph API["Express API"]
-    EX["helmet · cors · json 10 KB<br/>rate limits"] --> RT["routes"]
-    RT --> MW["requireAuth → loadGroupMembership<br/>→ validate (Zod)"]
-    MW --> CT["controllers"] --> SV["services<br/>splitCalculator · ledger<br/>debtSimplifier · groupRules"]
-    SV --> MD["Mongoose models"]
-    EH["central error handler"]
+    direction LR
+    EX["helmet · cors<br/>rate limits"] --> MW["requireAuth<br/>group access<br/>Zod validation"] --> CT["Controllers"] --> SV["Services<br/>splits · ledger<br/>debt simplifier"] --> MD["Mongoose<br/>models"]
   end
-  MD --> DB[("MongoDB Atlas<br/>users · groups<br/>expenses · settlements")]
+  Browser -- "same-origin /api · httpOnly cookie" --> PX["Vite proxy (dev) · Vercel rewrite (prod)"]
+  PX --> API
+  API --> DB[("MongoDB Atlas<br/>users · groups · expenses · settlements")]
 ```
 
 **Request flow.** The browser always calls the relative path `/api`, so the auth cookie is first-party and no backend URL is built into the bundle. In development Vite's proxy forwards to Express; in production a Vercel rewrite will forward to the API on Render. On the server, every request passes through security middleware and then its route. Group routes run `requireAuth`, then `loadGroupMembership` (load the group and check you're a member, once, for every nested route), then Zod validation. Controllers are thin. Services hold the business rules, and the money logic lives in pure functions (`splitCalculator`, `ledger`, `debtSimplifier`) with no database access, so it can be tested exhaustively. Any thrown error reaches one error handler, which returns the standard error format.
