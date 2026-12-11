@@ -17,9 +17,11 @@ services:
         value: production
       - key: NODE_VERSION
         value: '26' # CI tests Node 22 and 26
-      # visitor → Vercel → Render's load balancer → app: two proxies add to X-Forwarded-For
+      # visitor → Vercel → Cloudflare (Render's edge) → Render's load balancer → app.
+      # With 2, the rate limiter keyed on Vercel's (rotating) egress IPs: a fresh bucket per
+      # request. See docs/DEPLOYMENT.md.
       - key: TRUST_PROXY_HOPS
-        value: '2'
+        value: '3'
       - key: JWT_SECRET
         generateValue: true
       - key: MONGODB_URI
