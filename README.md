@@ -346,6 +346,7 @@ Only the server needs configuration. The client has none: it calls `/api` on its
 | Variable           | Required | Default                 | Description                                                                                                  |
 | ------------------ | -------- | ----------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `MONGODB_URI`      | Yes      |                         | `mongodb+srv://<user>:<password>@<cluster-host>/fairshare?...`                                               |
+| `MONGODB_DB_NAME`  | No       | from the URI            | Database to use instead of the one in the URI; production sets `fairshare_prod` in `render.yaml`             |
 | `JWT_SECRET`       | Yes      |                         | At least 32 characters. Generate: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
 | `NODE_ENV`         | No       | `development`           | `production` makes the cookie Secure (HTTPS only)                                                            |
 | `PORT`             | No       | `4000`                  | API port (5000 is taken by AirPlay on macOS)                                                                 |
@@ -408,7 +409,7 @@ No database or `.env` is needed. Server tests start a real MongoDB engine in mem
 
 | Suite  | Tests | Line coverage | What's covered                                                                                                                                                                                      |
 | ------ | ----- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Server | 190   | 98.7%         | Money logic (including randomized invariant tests), every endpoint over real HTTP, permissions, security (forged tokens, NoSQL injection, mass assignment, rate limits, origin secret), concurrency |
+| Server | 195   | 98.7%         | Money logic (including randomized invariant tests), every endpoint over real HTTP, permissions, security (forged tokens, NoSQL injection, mass assignment, rate limits, origin secret), concurrency |
 | Client | 92    | 87.1%         | Money and split preview, client/server parity on 900 random expenses, every screen through the real router with the API mocked                                                                      |
 
 [GitHub Actions](https://github.com/Aryan005-ux/fairshare/actions) runs formatting, lint, both suites on Node 22 and Node 26, and the production build on every push.
@@ -467,7 +468,7 @@ AI tools were used throughout this project, alongside conventional engineering p
 
 **How AI output was verified rather than trusted**
 
-- **Tests first for bugs:** each bug got a failing test before the fix. Eight bugs are logged with root causes in [docs/BUG_LOG.md](docs/BUG_LOG.md).
+- **Tests first for bugs:** each bug got a failing test before the fix. Nine bugs are logged with root causes in [docs/BUG_LOG.md](docs/BUG_LOG.md).
 - **Tests that prove themselves:** randomized invariant tests for the money logic, plus deliberate bug injection to confirm the tests can fail ([TESTING.md](docs/TESTING.md)).
 - **Measure, don't assume:** latency against Atlas, bundle composition and concurrency bugs were measured or reproduced before acting ([INTEGRATION.md](docs/INTEGRATION.md), [CODE_REVIEW.md](docs/CODE_REVIEW.md)).
 - **Honest claims:** nothing is described as working, tested or deployed unless it was. Untested items, like UPI on a real phone, are listed as limitations.

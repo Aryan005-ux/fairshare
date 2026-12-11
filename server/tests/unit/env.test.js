@@ -44,6 +44,38 @@ describe('environment validation at startup', () => {
     expect(result.stderr).not.toContain('changeme');
   });
 
+  it('refuses a database URI that names no database, which would silently mean "test"', () => {
+    const result = loadEnv({
+      MONGODB_URI: 'mongodb+srv://someone:hunter2-password@cluster.example.net/?retryWrites=true',
+      JWT_SECRET: 'x'.repeat(32),
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/MONGODB_URI: names no database/);
+    expect(result.stderr).not.toContain('hunter2-password');
+  });
+
+  it('accepts a URI without a database name when MONGODB_DB_NAME supplies one', () => {
+    const result = loadEnv({
+      MONGODB_URI: 'mongodb+srv://someone:hunter2-password@cluster.example.net/?retryWrites=true',
+      MONGODB_DB_NAME: 'fairshare_prod',
+      JWT_SECRET: 'x'.repeat(32),
+    });
+
+    expect(result.status).toBe(0);
+  });
+
+  it('rejects a database name MongoDB would not accept', () => {
+    const result = loadEnv({
+      MONGODB_URI: SECRET_URI,
+      MONGODB_DB_NAME: 'fairshare prod',
+      JWT_SECRET: 'x'.repeat(32),
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('MONGODB_DB_NAME');
+  });
+
   it('refuses to start without a JWT secret, naming the variable', () => {
     const result = loadEnv({ MONGODB_URI: SECRET_URI });
 

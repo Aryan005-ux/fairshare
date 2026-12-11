@@ -4,7 +4,7 @@ import { createApp } from './app.js';
 
 async function start() {
   try {
-    const connection = await connectDB(env.MONGODB_URI);
+    const connection = await connectDB(env.MONGODB_URI, env.MONGODB_DB_NAME);
     console.log(`MongoDB connected: ${connection.host}/${connection.name}`);
   } catch (err) {
     console.error(`Could not connect to MongoDB: ${err.message}`);

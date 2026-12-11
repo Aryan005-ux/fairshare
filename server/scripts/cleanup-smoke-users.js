@@ -12,7 +12,10 @@ import { Group } from '../src/models/Group.js';
 
 const SMOKE_EMAIL = /^smoke-[abc]-\d+@example\.com$/;
 
-await mongoose.connect(env.MONGODB_URI, { serverSelectionTimeoutMS: 10_000 });
+await mongoose.connect(env.MONGODB_URI, {
+  serverSelectionTimeoutMS: 10_000,
+  ...(env.MONGODB_DB_NAME && { dbName: env.MONGODB_DB_NAME }),
+});
 try {
   const smokeUsers = await User.find({ email: SMOKE_EMAIL }).select('_id email').lean();
   const stillInGroups = await Group.distinct('members.user', {

@@ -32,13 +32,13 @@ You need GitHub sign-in on [Vercel](https://vercel.com) and [Render](https://ren
 2. Authentication: **Password**. Username: `fairshare-prod`. Click **Autogenerate Secure Password** and save it in your password manager.
 3. Database User Privileges → **Specific Privileges** → role `readWrite`, database `fairshare_prod`. This user can't touch your development data.
 4. **Add User**.
-5. **Clusters** → **Connect** → **Drivers**, and copy the connection string. Put in the username and password, and add the database name `fairshare_prod` after `.mongodb.net/`:
+5. **Clusters** → **Connect** → **Drivers**, and copy the connection string. Put in the username and password:
 
    ```
-   mongodb+srv://fairshare-prod:<password>@<cluster-host>/fairshare_prod?retryWrites=true&w=majority
+   mongodb+srv://fairshare-prod:<password>@<cluster-host>/?retryWrites=true&w=majority
    ```
 
-   This full string is your `MONGODB_URI`. It contains the password, so treat it as a secret.
+   This full string is your `MONGODB_URI`. It contains the password, so treat it as a secret. It doesn't need a database name: `render.yaml` sets `MONGODB_DB_NAME=fairshare_prod`, which takes precedence over any name in the string.
 
 ### 2. Generate the origin secret
 

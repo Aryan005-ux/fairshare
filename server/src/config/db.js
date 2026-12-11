@@ -13,10 +13,11 @@ mongoose.set('autoIndex', false);
 /**
  * Opens the single Mongoose connection the app uses, then makes sure every model's
  * indexes (e.g. the unique index on User.email) exist before the server takes traffic.
- * The URI is a parameter so tests can pass an in-memory server's URI.
+ * The URI is a parameter so tests can pass an in-memory server's URI. `dbName`, when given,
+ * takes precedence over the database named in the URI.
  */
-export async function connectDB(uri) {
-  await mongoose.connect(uri, { serverSelectionTimeoutMS: 10_000 });
+export async function connectDB(uri, dbName) {
+  await mongoose.connect(uri, { serverSelectionTimeoutMS: 10_000, ...(dbName && { dbName }) });
   await Promise.all(
     Object.values(mongoose.connection.models).map((model) => model.createIndexes()),
   );

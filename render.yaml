@@ -24,6 +24,10 @@ services:
         generateValue: true
       - key: MONGODB_URI
         sync: false
+      # The only database the fairshare-prod Atlas user may write to. Set here rather than in
+      # the connection string, so leaving it out of the string can't send the app to "test".
+      - key: MONGODB_DB_NAME
+        value: fairshare_prod
       # The same value as the Vercel project's ORIGIN_SECRET.
       - key: ORIGIN_SECRET
         sync: false
