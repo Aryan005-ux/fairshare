@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
+import { defaultScheduler, notifyManager } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { authApi, dashboardApi, groupsApi } from '../../api/endpoints.js';
 import { ApiRequestError } from '../../api/client.js';
@@ -54,6 +55,52 @@ describe('route guards', () => {
     expect(authApi.login).toHaveBeenCalledWith({
       email: 'asha@example.com',
       password: 'correct-horse',
+    });
+  });
+
+  describe('right after logging in or registering', () => {
+    // TanStack Query tells React about cache changes on a later tick. Slowing that down a
+    // little makes the old race happen on every run: the page navigated away before the
+    // route guard knew about the new user, so it bounced through /login (BUG-008).
+    beforeEach(() => notifyManager.setScheduler((callback) => setTimeout(callback, 20)));
+    afterEach(() => notifyManager.setScheduler(defaultScheduler));
+
+    /** Every path the router visits from now on. */
+    function recordPaths(router) {
+      const paths = [];
+      router.subscribe((state) => paths.push(state.location.pathname));
+      return paths;
+    }
+
+    it('goes straight to the page the user wanted, without passing back through /login', async () => {
+      authApi.getMe.mockRejectedValue(unauthorized());
+      authApi.login.mockResolvedValue({ user: testUser });
+      const user = userEvent.setup();
+      const { router } = renderApp('/profile');
+
+      await user.type(await screen.findByLabelText('Email'), 'asha@example.com');
+      await user.type(screen.getByLabelText('Password'), 'correct-horse');
+      const paths = recordPaths(router);
+      await user.click(screen.getByRole('button', { name: 'Log in' }));
+
+      expect(await screen.findByRole('heading', { name: 'Your profile' })).toBeInTheDocument();
+      expect(paths).toEqual(['/profile']);
+    });
+
+    it('goes straight to the dashboard after registering', async () => {
+      authApi.getMe.mockRejectedValue(unauthorized());
+      authApi.register.mockResolvedValue({ user: testUser });
+      const user = userEvent.setup();
+      const { router } = renderApp('/register');
+
+      await user.type(await screen.findByLabelText('Name'), 'Asha Rao');
+      await user.type(screen.getByLabelText('Email'), 'asha@example.com');
+      await user.type(screen.getByLabelText('Password'), 'correct-horse');
+      const paths = recordPaths(router);
+      await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+      expect(await screen.findByRole('heading', { name: 'Hi, Asha' })).toBeInTheDocument();
+      expect(paths).toEqual(['/']);
     });
   });
 

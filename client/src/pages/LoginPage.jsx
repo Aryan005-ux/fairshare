@@ -1,4 +1,4 @@
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useAuth } from '../hooks/useAuth.js';
@@ -9,8 +9,6 @@ import { Button } from '../components/ui/Button.jsx';
 
 export default function LoginPage() {
   const { login } = useAuth();
-  const navigate = useNavigate();
-  const location = useLocation();
   const {
     register,
     handleSubmit,
@@ -20,9 +18,10 @@ export default function LoginPage() {
 
   async function onSubmit(values) {
     try {
+      // No navigate() here: once the user is in the cache, PublicOnlyRoute sends them to the
+      // page they were trying to open. Navigating here as well raced that redirect and could
+      // bounce through /login before the guards knew about the user (BUG-008).
       await login(values);
-      // Return to the page the user was trying to open before being sent to log in.
-      navigate(location.state?.from ?? '/', { replace: true });
     } catch (error) {
       showRequestError(error, setError, ['email', 'password']);
     }

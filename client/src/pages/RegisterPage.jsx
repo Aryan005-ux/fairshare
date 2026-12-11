@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import toast from 'react-hot-toast';
@@ -10,7 +10,6 @@ import { Button } from '../components/ui/Button.jsx';
 
 export default function RegisterPage() {
   const { register: registerAccount } = useAuth();
-  const navigate = useNavigate();
   const {
     register,
     handleSubmit,
@@ -23,9 +22,9 @@ export default function RegisterPage() {
 
   async function onSubmit(values) {
     try {
+      // PublicOnlyRoute moves the new user on to the dashboard (see LoginPage, BUG-008).
       const user = await registerAccount(values);
       toast.success(`Welcome, ${user.name.split(' ')[0]}!`);
-      navigate('/', { replace: true });
     } catch (error) {
       if (error.status === 409) {
         setError('email', { type: 'server', message: error.message });
