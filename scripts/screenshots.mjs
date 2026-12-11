@@ -196,7 +196,7 @@ async function seed() {
   });
   await payment(flat, asha, chitra, 1_000_000, 'GPay', '2026-12-04', chitra);
 
-  return { people, goa };
+  return { people, goa, flat };
 }
 
 // ---------------------------------------------------------------- 2. headless Chrome
@@ -304,7 +304,7 @@ window.__fs = {
 
 async function main() {
   console.log(`Seeding demo data through ${API} …`);
-  const { people, goa } = await seed();
+  const { people, goa, flat } = await seed();
 
   const { devtools, close } = await launchChrome();
   try {
@@ -406,14 +406,33 @@ async function main() {
     await open(`${group}/settlements`, 'Awaiting confirmation');
     await shot('08-payments');
 
+    // Paying someone who hasn't added a UPI ID: Asha owes Chitra in the flat.
+    await open(`/groups/${flat}/balances`, 'Suggested payments');
+    await evaluate(`__fs.click('Settle up')`);
+    await waitFor(`__fs.has("hasn't added a UPI ID")`);
+    await shot('10-upi-missing');
+
     await logIn(people.bilal);
     await open(`${group}/balances`, 'Suggested payments');
-    await evaluate(`__fs.click('Settle up')`);
+    await evaluate(`__fs.click('Pay via UPI')`);
     await waitFor(`__fs.has('Open UPI app')`);
     await shot('07-settle-up-upi');
 
     await open(`${group}/balances`, 'Suggested payments', MOBILE);
     await shot('09-mobile-balances');
+
+    // Chitra has no UPI ID, so the dashboard asks for one after she logs in.
+    await logIn(people.chitra);
+    await waitFor(`__fs.has('Add your UPI ID so friends can pay you back')`);
+    await shot('11-upi-prompt');
+
+    // Signing up with a UPI ID (filled in, not submitted).
+    await devtools.send('Network.clearBrowserCookies');
+    await open('/register', 'Create your account');
+    await evaluate(`__fs.type('Name', 'Farhan Ali'); __fs.type('Email', 'farhan@example.com');
+      __fs.type('Password', ${JSON.stringify(password)});
+      __fs.type('UPI ID (optional)', 'farhan@okhdfc');`);
+    await shot('12-signup-upi');
 
     console.log(`Saved ${shots.length} screenshots to docs/screenshots/: ${shots.join(', ')}`);
   } finally {
