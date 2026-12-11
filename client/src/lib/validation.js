@@ -23,26 +23,30 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
+export const UPI_ID_PATTERN = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/;
+
+/** Optional UPI ID: empty, or like name@bank (same rule as the server). */
+export const upiIdField = z
+  .string()
+  .trim()
+  .refine(
+    (value) => value === '' || UPI_ID_PATTERN.test(value),
+    'Enter a valid UPI ID, like name@okhdfc',
+  );
+
 export const registerSchema = z.object({
   name: nameField,
   email: emailField,
+  upiId: upiIdField,
   password: z
     .string()
     .min(8, 'Use at least 8 characters')
     .refine((p) => new TextEncoder().encode(p).length <= 72, 'Password is too long'),
 });
 
-export const UPI_ID_PATTERN = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/;
-
 export const profileSchema = z.object({
   name: nameField,
-  upiId: z
-    .string()
-    .trim()
-    .refine(
-      (value) => value === '' || UPI_ID_PATTERN.test(value),
-      'Enter a valid UPI ID, like name@okhdfc',
-    ),
+  upiId: upiIdField,
 });
 
 export const groupSchema = z.object({

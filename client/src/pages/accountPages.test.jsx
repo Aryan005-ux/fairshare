@@ -27,15 +27,17 @@ const emptySummary = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  localStorage.clear();
   groupsApi.list.mockResolvedValue({ groups: [] });
   dashboardApi.summary.mockResolvedValue(emptySummary);
 });
 
 describe('Register page', () => {
-  async function fillIn(user, { name = 'Asha Rao', email = 'asha@example.com', password }) {
+  async function fillIn(user, { name = 'Asha Rao', email = 'asha@example.com', password, upiId }) {
     await user.type(await screen.findByLabelText('Name'), name);
     await user.type(screen.getByLabelText('Email'), email);
     await user.type(screen.getByLabelText('Password'), password);
+    if (upiId) await user.type(screen.getByLabelText('UPI ID (optional)'), upiId);
     await user.click(screen.getByRole('button', { name: 'Create account' }));
   }
 
@@ -53,8 +55,36 @@ describe('Register page', () => {
       name: 'Asha Rao',
       email: 'asha@example.com',
       password: 'correct-horse-battery',
+      upiId: '',
     });
     expect(screen.getByText('Welcome, Asha!')).toBeInTheDocument();
+  });
+
+  it('lets people add their UPI ID while signing up, and checks its format', async () => {
+    authApi.getMe.mockRejectedValue(unauthorized());
+    authApi.register.mockResolvedValue({ user: { ...asha, upiId: 'asha@okicici' } });
+    const user = userEvent.setup();
+    renderApp('/register');
+
+    await fillIn(user, { password: 'correct-horse-battery', upiId: 'asha at icici' });
+    expect(await screen.findByText('Enter a valid UPI ID, like name@okhdfc')).toBeInTheDocument();
+    expect(authApi.register).not.toHaveBeenCalled();
+
+    const upiField = screen.getByLabelText('UPI ID (optional)');
+    await user.clear(upiField);
+    await user.type(upiField, 'asha@okicici');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+    await waitFor(() =>
+      expect(authApi.register).toHaveBeenCalledWith(
+        expect.objectContaining({ upiId: 'asha@okicici' }),
+      ),
+    );
+    // Already has a UPI ID, so the dashboard doesn't ask for one.
+    expect(await screen.findByRole('heading', { name: 'Hi, Asha' })).toBeInTheDocument();
+    expect(
+      screen.queryByText('Add your UPI ID so friends can pay you back'),
+    ).not.toBeInTheDocument();
   });
 
   it('checks the password before sending anything', async () => {
@@ -86,6 +116,41 @@ describe('Register page', () => {
 });
 
 describe('Dashboard', () => {
+  it('asks for a UPI ID after login and saves it', async () => {
+    authApi.getMe.mockResolvedValue({ user: asha });
+    authApi.updateProfile.mockResolvedValue({ user: { ...asha, upiId: 'asha@okicici' } });
+    const user = userEvent.setup();
+    renderApp('/');
+
+    const prompt = within(
+      await screen.findByRole('region', { name: 'Add your UPI ID so friends can pay you back' }),
+    );
+    await user.click(prompt.getByRole('button', { name: 'Save UPI ID' }));
+    expect(await prompt.findByText('Enter your UPI ID, like name@okhdfc')).toBeInTheDocument();
+
+    await user.type(prompt.getByLabelText('Your UPI ID'), 'asha@okicici');
+    await user.click(prompt.getByRole('button', { name: 'Save UPI ID' }));
+
+    await waitFor(() =>
+      expect(authApi.updateProfile).toHaveBeenCalledWith({ upiId: 'asha@okicici' }),
+    );
+    expect(
+      await screen.findByText('UPI ID saved. Friends can now pay you by QR code.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /Add your UPI ID/ })).not.toBeInTheDocument();
+  });
+
+  it('remembers "Not now" for the UPI prompt', async () => {
+    authApi.getMe.mockResolvedValue({ user: asha });
+    const user = userEvent.setup();
+    renderApp('/');
+
+    const prompt = await screen.findByRole('region', { name: /Add your UPI ID/ });
+    await user.click(within(prompt).getAllByRole('button', { name: 'Not now' })[0]);
+    expect(screen.queryByRole('region', { name: /Add your UPI ID/ })).not.toBeInTheDocument();
+    expect(localStorage.getItem(`fairshare:upi-prompt-dismissed:${asha._id}`)).toBe('1');
+  });
+
   it('shows totals, groups and recent activity', async () => {
     authApi.getMe.mockResolvedValue({ user: asha });
     groupsApi.list.mockResolvedValue({

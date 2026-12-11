@@ -12,6 +12,7 @@ import { BalanceAmount, Card } from '../components/ui/display.jsx';
 import { EmptyState, ErrorState, Spinner } from '../components/ui/feedback.jsx';
 import { CreateGroupModal } from '../components/groups/CreateGroupModal.jsx';
 import { ConfirmPaymentButtons } from '../components/settlements/PaymentStatus.jsx';
+import { UpiPrompt } from '../components/account/UpiPrompt.jsx';
 
 /** Payments other members say they made to you, waiting for your yes or no. */
 function PendingConfirmations({ items }) {
@@ -244,6 +245,8 @@ export default function DashboardPage() {
           <TotalsHero totals={summary.data.totals} />
         )}
       </section>
+
+      <UpiPrompt />
 
       {summary.isSuccess && summary.data.pendingConfirmations?.length > 0 && (
         <PendingConfirmations items={summary.data.pendingConfirmations} />

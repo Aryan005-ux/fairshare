@@ -17,7 +17,7 @@ export default function RegisterPage() {
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(registerSchema),
-    defaultValues: { name: '', email: '', password: '' },
+    defaultValues: { name: '', email: '', password: '', upiId: '' },
   });
 
   async function onSubmit(values) {
@@ -29,7 +29,7 @@ export default function RegisterPage() {
       if (error.status === 409) {
         setError('email', { type: 'server', message: error.message });
       } else {
-        showRequestError(error, setError, ['name', 'email', 'password']);
+        showRequestError(error, setError, ['name', 'email', 'password', 'upiId']);
       }
     }
   }
@@ -61,6 +61,14 @@ export default function RegisterPage() {
           hint="At least 8 characters."
           error={errors.password?.message}
           {...register('password')}
+        />
+        <Input
+          label="UPI ID (optional)"
+          placeholder="yourname@okhdfc"
+          autoComplete="off"
+          hint="Friends who owe you get a QR code to pay you. You can add it later in Profile."
+          error={errors.upiId?.message}
+          {...register('upiId')}
         />
         <Button type="submit" className="w-full" loading={isSubmitting}>
           Create account

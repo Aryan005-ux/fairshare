@@ -63,7 +63,7 @@ FairShare solves these with exact split rules (including item-by-item bills), pa
 **Accounts**
 
 - Register, log in and log out. Sessions use an httpOnly cookie, so JavaScript on the page can't read the token.
-- Profile with an optional UPI ID, so friends can pay you in one tap.
+- An optional UPI ID, added while signing up, from a prompt on the dashboard after login, or in Profile, so friends who owe you get a QR code to pay you.
 - Login and registration are rate-limited against password guessing: 20 attempts per 15 minutes per IP, plus 10 failed logins per account whatever the IP.
 
 **Groups**
@@ -289,7 +289,7 @@ Error codes: `VALIDATION_ERROR` / `BAD_REQUEST` (400), `UNAUTHORIZED` (401), `FO
 
 | Method | Path        | Access                                      | Body                                  | Success                         |
 | ------ | ----------- | ------------------------------------------- | ------------------------------------- | ------------------------------- |
-| POST   | `/register` | Public, rate-limited                        | `{ name, email, password }`           | 201 `{ user }` + session cookie |
+| POST   | `/register` | Public, rate-limited                        | `{ name, email, password, upiId? }`   | 201 `{ user }` + session cookie |
 | POST   | `/login`    | Public, rate-limited per IP and per account | `{ email, password }`                 | 200 `{ user }` + session cookie |
 | POST   | `/logout`   | Anyone                                      |                                       | 204, cookie cleared             |
 | GET    | `/me`       | Logged in                                   |                                       | 200 `{ user }`                  |
@@ -435,8 +435,8 @@ No database or `.env` is needed. Server tests start a real MongoDB engine in mem
 
 | Suite  | Tests | Line coverage | What's covered                                                                                                                                                                                                                                                                                     |
 | ------ | ----- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Server | 228   | 98.5%         | Money logic (including randomized invariant tests and a brute-force check of the fewest-payments algorithm), itemised bills, payment confirmation, every endpoint over real HTTP, permissions, security (forged tokens, NoSQL injection, mass assignment, rate limits, origin secret), concurrency |
-| Client | 107   | 88.2%         | Money and split preview, client/server parity on 900 random expenses and random itemised bills, the Settle map, every screen through the real router with the API mocked                                                                                                                           |
+| Server | 230   | 98.5%         | Money logic (including randomized invariant tests and a brute-force check of the fewest-payments algorithm), itemised bills, payment confirmation, every endpoint over real HTTP, permissions, security (forged tokens, NoSQL injection, mass assignment, rate limits, origin secret), concurrency |
+| Client | 111   | 88.2%         | Money and split preview, client/server parity on 900 random expenses and random itemised bills, the Settle map, every screen through the real router with the API mocked                                                                                                                           |
 
 [GitHub Actions](https://github.com/Aryan005-ux/fairshare/actions) runs formatting, lint, both suites on Node 22 and Node 26, and the production build on every push.
 

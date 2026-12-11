@@ -20,13 +20,13 @@ export function signToken(userId) {
   });
 }
 
-export async function registerUser({ name, email, password }) {
+export async function registerUser({ name, email, password, upiId }) {
   // Friendly early check; the unique index still catches two simultaneous sign-ups.
   if (await User.exists({ email })) {
     throw ApiError.conflict('An account with this email already exists');
   }
   const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-  return User.create({ name, email, passwordHash });
+  return User.create({ name, email, passwordHash, ...(upiId && { upiId }) });
 }
 
 export async function authenticateUser({ email, password }) {

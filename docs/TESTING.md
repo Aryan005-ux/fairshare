@@ -1,6 +1,6 @@
 # Testing
 
-How FairShare is tested, what the tests prove, and what they don't. Phase 8 set this up. The numbers below were updated from real runs on 11 Dec 2026 (macOS, Node 26.15), after verified payments, the exact fewest-payments algorithm and itemised bills were added: **228 server tests and 107 client tests, all passing**.
+How FairShare is tested, what the tests prove, and what they don't. Phase 8 set this up. The numbers below were updated from real runs on 11 Dec 2026 (macOS, Node 26.15), after verified payments, the exact fewest-payments algorithm and itemised bills were added: **230 server tests and 111 client tests, all passing**.
 
 ## Running the tests
 

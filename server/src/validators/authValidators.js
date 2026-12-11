@@ -14,9 +14,20 @@ const name = z
   .min(2, 'Name must be at least 2 characters')
   .max(50, 'Name must be at most 50 characters');
 
+const upiIdMessage = 'Enter a valid UPI ID, like name@bank';
+
 export const registerSchema = z.object({
   name,
   email,
+  // Optional at sign-up; an empty value means "not now".
+  upiId: z
+    .string()
+    .trim()
+    .transform((value) => value || undefined)
+    .refine((value) => value === undefined || UPI_ID_PATTERN.test(value), {
+      error: upiIdMessage,
+    })
+    .optional(),
   password: z
     .string({ error: 'Password is required' })
     .min(PASSWORD_MIN_LENGTH, `Password must be at least ${PASSWORD_MIN_LENGTH} characters`)
@@ -42,7 +53,7 @@ export const updateProfileSchema = z
       .nullable()
       .transform((value) => value || null)
       .refine((value) => value === null || UPI_ID_PATTERN.test(value), {
-        error: 'Enter a valid UPI ID, like name@bank',
+        error: upiIdMessage,
       })
       .optional(),
   })

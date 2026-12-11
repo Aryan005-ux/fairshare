@@ -64,6 +64,46 @@ describe('POST /api/auth/register', () => {
     expect(res.status).toBe(400);
   });
 
+  it('saves an optional UPI ID at sign-up, and treats an empty one as not given', async () => {
+    const withUpi = await request(app).post('/api/auth/register').send({
+      name: 'Upi Person',
+      email: 'upi@example.com',
+      password: 'correct-horse-battery',
+      upiId: '  upi.person@okhdfc ',
+    });
+    expect(withUpi.status).toBe(201);
+    expect(withUpi.body.data.user.upiId).toBe('upi.person@okhdfc');
+
+    const blank = await request(app).post('/api/auth/register').send({
+      name: 'No Upi',
+      email: 'noupi@example.com',
+      password: 'correct-horse-battery',
+      upiId: '',
+    });
+    expect(blank.status).toBe(201);
+    expect(blank.body.data.user.upiId ?? null).toBeNull();
+  });
+
+  it('rejects an invalid UPI ID at sign-up without creating the account', async () => {
+    const res = await request(app).post('/api/auth/register').send({
+      name: 'Bad Upi',
+      email: 'badupi@example.com',
+      password: 'correct-horse-battery',
+      upiId: 'not a upi id',
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details).toEqual([
+      expect.objectContaining({
+        path: 'body.upiId',
+        message: 'Enter a valid UPI ID, like name@bank',
+      }),
+    ]);
+    await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'badupi@example.com', password: 'correct-horse-battery' })
+      .expect(401);
+  });
+
   it('rejects passwords longer than 72 bytes (bcrypt limit)', async () => {
     const res = await request(app)
       .post('/api/auth/register')
